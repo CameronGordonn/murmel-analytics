@@ -1,0 +1,20 @@
+version: 2
+
+models:
+  - name: fct_model_calls
+    description: One row per paid model call.
+    columns:
+      - name: ledger_id
+        data_tests: [unique, not_null]
+      - name: cost_usd
+        data_tests: [not_null]
+  - name: fct_daily
+    description: One row per Pacific day; the wallet balance at each day's end reconciles to the ledger.
+    columns:
+      - name: day
+        data_tests: [unique, not_null]
+  - name: fct_action_transitions
+    description: Counts and probabilities of each next doing, given the last one.
+    columns:
+      - name: p
+        data_tests: [not_null]

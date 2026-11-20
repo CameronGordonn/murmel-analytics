@@ -1,0 +1,15 @@
+version: 2
+
+sources:
+  - name: raw
+    description: Loaded by murmel_analytics.extract from backup snapshots. Allowlisted columns only, no free text.
+    tables:
+      - name: ledger
+      - name: events
+      - name: artifacts
+      - name: metrics
+      - name: social_posts
+      - name: store_sales
+      - name: memory_snapshots
+      - name: follower_snapshots
+      - name: _loads

@@ -1,0 +1,55 @@
+# murmel-analytics
+
+A local data warehouse and analysis of [Murmel](https://murmel.vps.webdock.cloud), an autonomous AI being that lives on a small island, makes art, and pays for its own thinking.
+
+The live system ([auto_ai](https://github.com/CameronGordonn/auto_ai)) writes everything it does to SQLite. Daily backups of that database are copied to a laptop. This repo turns those snapshots into a DuckDB warehouse with tested dbt models, for questions about cost, behaviour and audience.
+
+It never touches the live server and costs nothing to run.
+
+```
+backup snapshots (SQLite, ~/hamlet-backups/world-*.db)
+        │  extract.py: allowlisted columns only, incremental, read-only
+        ▼
+raw.*        DuckDB (warehouse/murmel.duckdb, git-ignored)
+        │  dbt
+        ▼
+staging.*    typed, Pacific-time, renamed
+marts.*      fct_daily · fct_model_calls · fct_action_transitions
+```
+
+## Run it
+
+```bash
+uv sync
+uv run murmel-analytics refresh      # extract new snapshots, then dbt build (models + data tests)
+uv run pytest                        # extractor, privacy and end-to-end tests
+```
+
+Set `MURMEL_BACKUPS` or `MURMEL_WAREHOUSE` (or use `--backups`/`--warehouse`) to point elsewhere.
+
+## Privacy
+
+The extractor is the privacy boundary. No free text is loaded: no visitor chat or names, no social mentions, no notes, memories or the contents of works.
+- Where text has structure we need, it becomes a label and the text is dropped. Murmel's action narration ("Murmel sets off for Glass Garden.") becomes `move`, classified only on the part before any quoted text.
+- `tests/test_extract.py` plants private strings in a fake snapshot and checks that none appear anywhere in the warehouse, before or after dbt.
+
+## How loading works
+
+| Table | Strategy |
+|---|---|
+| `ledger`, `events` | append-only: rows with an id above the highest loaded |
+| `artifacts`, `metrics`, `proposals`, `store_sales`, `social_posts` | replaced by the newest snapshot's state |
+| `memory_snapshots`, `follower_snapshots` | appended per snapshot: a history of how they change |
+
+Each snapshot is recorded in `raw._loads` and never loaded twice, and an older snapshot is never applied after a newer one.
+
+## Data tests
+
+- unique and not-null keys;
+- ledger kinds are known;
+- model calls only ever take money out;
+- each day's closing balance reconciles exactly with the ledger.
+
+## Where findings go
+
+When an analysis turns up something Murmel or its keeper should know, it becomes an issue in `auto_ai`, built there as a small TypeScript feature. Results feed back into the live system as code, never as data copied from this repo.

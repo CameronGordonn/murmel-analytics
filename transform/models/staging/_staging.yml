@@ -1,0 +1,29 @@
+version: 2
+
+models:
+  - name: stg_ledger
+    description: One row per wallet entry. Compute rows carry the model, thinking mode and token counts.
+    columns:
+      - name: ledger_id
+        data_tests: [unique, not_null]
+      - name: kind
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [start, compute, income, refund, adjust, support]
+  - name: stg_events
+    description: What happened on the island. `action` is a label derived from Murmel's action narration; the text itself is never loaded.
+    columns:
+      - name: event_id
+        data_tests: [unique, not_null]
+  - name: stg_artifacts
+    columns:
+      - name: artifact_id
+        data_tests: [unique, not_null]
+  - name: stg_metrics
+  - name: stg_social_posts
+    columns:
+      - name: post_id
+        data_tests: [unique, not_null]
+  - name: stg_memory_snapshots
+    description: Each memory's importance and last use, as seen in every snapshot.

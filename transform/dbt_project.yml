@@ -1,0 +1,21 @@
+name: murmel
+version: "0.1.0"
+profile: murmel
+model-paths: ["models"]
+macro-paths: ["macros"]
+test-paths: ["tests"]
+target-path: "target"
+log-path: "logs"
+clean-targets: ["target", "logs"]
+
+models:
+  murmel:
+    staging:
+      +materialized: view
+      +schema: staging
+    marts:
+      +materialized: table
+      +schema: marts
+
+flags:
+  send_anonymous_usage_stats: false

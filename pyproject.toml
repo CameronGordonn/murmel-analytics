@@ -1,0 +1,29 @@
+[project]
+name = "murmel-analytics"
+version = "0.1.0"
+description = "A local data warehouse and analysis of Murmel, an autonomous AI being, built from its backup snapshots."
+readme = "README.md"
+authors = [
+    { name = "Cameron", email = "131811243+CameronGordonn@users.noreply.github.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "dbt-duckdb>=1.11.1",
+    "duckdb>=2.0.0",
+]
+
+[project.scripts]
+murmel-analytics = "murmel_analytics:main"
+
+[build-system]
+requires = ["uv_build>=0.11.7,<0.12.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["slow: runs dbt end to end (a few seconds)"]

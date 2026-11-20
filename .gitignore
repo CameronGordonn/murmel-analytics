@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+.venv
+.pytest_cache/
+
+# Data never goes in git: the warehouse is rebuilt from the backups at any time.
+warehouse/
+*.duckdb
+*.duckdb.wal
+*.db
+
+# dbt
+transform/target/
+transform/logs/
+logs/
+transform/.user.yml

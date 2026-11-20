@@ -1,0 +1,228 @@
+"""Load Murmel's SQLite backup snapshots into a local DuckDB warehouse (schema `raw`).
+
+This module is the privacy boundary. Only allowlisted columns ever leave a snapshot:
+no free text (visitor chat, names, mention text, notes, memories, works' contents) is loaded.
+Where text carries structure we need (what kind of action Murmel took), it is reduced to a
+label here and the text itself is dropped.
+
+Snapshots are processed oldest first and each is recorded in `raw._loads`, so a re-run only
+picks up new files:
+- append-only tables (ledger, events) load rows with an id above the highest already loaded;
+- small mutable tables (artifacts, metrics, ...) are replaced by the newest snapshot's state;
+- memories and follower counts are appended per snapshot, as a history of how they change.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sqlite3
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+
+import duckdb
+
+SNAPSHOT_RE = re.compile(r"^world-(\d{4}-\d{2}-\d{2})_(\d{2})-(\d{2})-(\d{2})\.db$")
+
+# The only keys kept from events.data. Anything else (e.g. a visitor's name on an offering) is dropped.
+EVENT_DATA_KEYS = ("mode", "model", "locationId", "minutes", "artifactId", "kind", "photograph", "exhibit")
+
+# Action narration is templated: "<name> sets off for X." We classify only the part before the
+# first quote, so a title or a note's text can never change the label.
+ACTION_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("set_goal", re.compile(r"^New goal:")),
+    ("move", re.compile(r" sets off for ")),
+    ("make_art", re.compile(r" made an artwork")),
+    ("photograph", re.compile(r" took a photograph")),
+    ("write_code", re.compile(r" wrote a code project")),
+    ("write", re.compile(r" wrote an? ")),
+    ("compose", re.compile(r" composed $")),
+    ("exhibit", re.compile(r" hangs $")),
+    ("take_down", re.compile(r" takes down $")),
+    ("leave_note", re.compile(r" leaves a note")),
+    ("name_thing", re.compile(r" names ")),
+    ("post_social", re.compile(r" posts( on social media)?:")),
+    ("propose_collection", re.compile(r" proposes a collection")),
+    ("propose_release", re.compile(r" proposes releasing $")),
+    ("request_ability", re.compile(r" decides it wants a new ability")),
+    ("request_build", re.compile(r" asks to open an? ")),
+)
+
+
+def classify_action(text: str) -> str:
+    head = text.split('"', 1)[0]
+    for label, pattern in ACTION_PATTERNS:
+        if pattern.search(head):
+            return label
+    return "other"
+
+
+def snapshot_time(path: Path) -> datetime | None:
+    """The server-local time a snapshot was taken, from its file name."""
+    m = SNAPSHOT_RE.match(path.name)
+    if not m:
+        return None
+    day, hh, mm, ss = m.groups()
+    return datetime.fromisoformat(f"{day}T{hh}:{mm}:{ss}")
+
+
+def snapshots(folder: Path) -> list[tuple[datetime, Path]]:
+    found = [(t, p) for p in folder.glob("world-*.db") if (t := snapshot_time(p))]
+    return sorted(found)
+
+
+@dataclass
+class LoadResult:
+    file: str
+    rows: dict[str, int]
+
+
+DDL = """
+CREATE SCHEMA IF NOT EXISTS raw;
+CREATE TABLE IF NOT EXISTS raw._loads (file VARCHAR PRIMARY KEY, snapshot_at TIMESTAMP, loaded_at TIMESTAMP, rows JSON);
+CREATE TABLE IF NOT EXISTS raw.ledger (id BIGINT PRIMARY KEY, at_ms BIGINT, kind VARCHAR, amount DOUBLE, model VARCHAR, mode VARCHAR,
+  tokens_in BIGINT, tokens_out BIGINT, tokens_cache_read BIGINT, tokens_cache_write BIGINT);
+CREATE TABLE IF NOT EXISTS raw.events (id BIGINT PRIMARY KEY, at_ms BIGINT, type VARCHAR, actor VARCHAR, action VARCHAR,
+  mode VARCHAR, model VARCHAR, location_id VARCHAR, minutes DOUBLE, artifact_id BIGINT, artifact_kind VARCHAR,
+  is_photograph BOOLEAN, is_exhibit BOOLEAN);
+CREATE TABLE IF NOT EXISTS raw.artifacts (id BIGINT, at_ms BIGINT, kind VARCHAR, status VARCHAR, exhibit_slot BIGINT);
+CREATE TABLE IF NOT EXISTS raw.metrics (day VARCHAR, key VARCHAR, n BIGINT);
+CREATE TABLE IF NOT EXISTS raw.proposals (id BIGINT, at_ms BIGINT, artifact_id BIGINT, channel VARCHAR, price_usd DOUBLE, status VARCHAR);
+CREATE TABLE IF NOT EXISTS raw.store_sales (id VARCHAR, at_ms BIGINT, product_id VARCHAR, net_usd DOUBLE, reversed BOOLEAN);
+CREATE TABLE IF NOT EXISTS raw.social_posts (id BIGINT, at_ms BIGINT, platform VARCHAR, kind VARCHAR, artifact_id BIGINT, is_reply BOOLEAN);
+CREATE TABLE IF NOT EXISTS raw.memory_snapshots (snapshot_at TIMESTAMP, id BIGINT, at_ms BIGINT, kind VARCHAR, importance DOUBLE, last_accessed_ms BIGINT);
+CREATE TABLE IF NOT EXISTS raw.follower_snapshots (snapshot_at TIMESTAMP, platform VARCHAR, checked_at BIGINT, followers BIGINT);
+"""
+
+
+def _src(path: Path) -> sqlite3.Connection:
+    # Read-only and immutable: never touch the backup (no -wal/-shm files written next to it).
+    con = sqlite3.connect(f"file:{path}?mode=ro&immutable=1", uri=True)
+    con.row_factory = sqlite3.Row
+    return con
+
+
+def _has_table(src: sqlite3.Connection, name: str) -> bool:
+    return src.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone() is not None
+
+
+def _cols(src: sqlite3.Connection, table: str) -> set[str]:
+    return {r[1] for r in src.execute(f"PRAGMA table_info({table})")}
+
+
+def _max_id(wh: duckdb.DuckDBPyConnection, table: str) -> int:
+    return wh.execute(f"SELECT COALESCE(MAX(id), 0) FROM raw.{table}").fetchone()[0]
+
+
+def _ledger_rows(src: sqlite3.Connection, after: int) -> list[tuple]:
+    out = []
+    for r in src.execute("SELECT id, at, kind, amount, detail FROM ledger WHERE id > ? ORDER BY id", (after,)):
+        d: dict = {}
+        if r["kind"] == "compute":  # compute details are JSON token counts; other kinds' details are free text
+            try:
+                d = json.loads(r["detail"])
+            except (TypeError, ValueError):
+                d = {}
+        out.append((r["id"], r["at"], r["kind"], r["amount"], d.get("model"), d.get("mode"), d.get("in"), d.get("out"), d.get("cr"), d.get("cw")))
+    return out
+
+
+def _event_rows(src: sqlite3.Connection, after: int) -> list[tuple]:
+    out = []
+    for r in src.execute("SELECT id, at, type, actor, text, data FROM events WHERE id > ? ORDER BY id", (after,)):
+        try:
+            raw = json.loads(r["data"]) if r["data"] else {}
+        except ValueError:
+            raw = {}
+        d = {k: raw.get(k) for k in EVENT_DATA_KEYS} if isinstance(raw, dict) else {}
+        action = classify_action(r["text"]) if r["type"] == "action" and r["actor"] == "agent" else None
+        artifact_id = d["artifactId"] if isinstance(d.get("artifactId"), int) else None
+        minutes = d["minutes"] if isinstance(d.get("minutes"), (int, float)) else None
+        out.append((
+            r["id"], r["at"], r["type"], r["actor"], action,
+            d.get("mode") if isinstance(d.get("mode"), str) else None,
+            d.get("model") if isinstance(d.get("model"), str) else None,
+            d.get("locationId") if isinstance(d.get("locationId"), str) else None,
+            minutes, artifact_id,
+            d.get("kind") if isinstance(d.get("kind"), str) else None,
+            bool(d.get("photograph")), bool(d.get("exhibit")),
+        ))
+    return out
+
+
+def _replace(wh: duckdb.DuckDBPyConnection, table: str, rows: list[tuple]) -> int:
+    wh.execute(f"DELETE FROM raw.{table}")
+    if rows:
+        wh.executemany(f"INSERT INTO raw.{table} VALUES ({', '.join('?' * len(rows[0]))})", rows)
+    return len(rows)
+
+
+def _append(wh: duckdb.DuckDBPyConnection, table: str, rows: list[tuple]) -> int:
+    if rows:
+        wh.executemany(f"INSERT INTO raw.{table} VALUES ({', '.join('?' * len(rows[0]))})", rows)
+    return len(rows)
+
+
+def load_snapshot(wh: duckdb.DuckDBPyConnection, path: Path, taken: datetime) -> LoadResult:
+    src = _src(path)
+    rows: dict[str, int] = {}
+    try:
+        wh.execute("BEGIN")
+        rows["ledger"] = _append(wh, "ledger", _ledger_rows(src, _max_id(wh, "ledger")))
+        rows["events"] = _append(wh, "events", _event_rows(src, _max_id(wh, "events")))
+
+        if _has_table(src, "artifacts"):
+            slot = "exhibit_slot" if "exhibit_slot" in _cols(src, "artifacts") else "NULL"
+            rows["artifacts"] = _replace(wh, "artifacts", [tuple(r) for r in src.execute(f"SELECT id, at, kind, status, {slot} FROM artifacts")])
+        if _has_table(src, "metrics"):
+            rows["metrics"] = _replace(wh, "metrics", [tuple(r) for r in src.execute("SELECT day, key, n FROM metrics")])
+        if _has_table(src, "proposals"):
+            rows["proposals"] = _replace(wh, "proposals", [tuple(r) for r in src.execute("SELECT id, at, artifact_id, channel, price_usd, status FROM proposals")])
+        if _has_table(src, "store_sales"):
+            rows["store_sales"] = _replace(wh, "store_sales", [(r[0], r[1], r[2], r[3], bool(r[4])) for r in src.execute("SELECT id, at, product_id, net_usd, reversed FROM store_sales")])
+        if _has_table(src, "social_posts"):
+            reply = "mention_id IS NOT NULL" if "mention_id" in _cols(src, "social_posts") else "0"
+            rows["social_posts"] = _replace(
+                wh, "social_posts", [(r[0], r[1], r[2], r[3], r[4], bool(r[5])) for r in src.execute(f"SELECT id, at, platform, kind, artifact_id, {reply} FROM social_posts")]
+            )
+
+        rows["memory_snapshots"] = _append(
+            wh, "memory_snapshots", [(taken, *tuple(r)) for r in src.execute("SELECT id, at, kind, importance, last_accessed FROM memories")]
+        )
+        followers = []
+        for r in src.execute("SELECT key, value FROM kv WHERE key LIKE 'social_followers_%'"):
+            try:
+                v = json.loads(r["value"])
+                followers.append((taken, r["key"].removeprefix("social_followers_"), int(v["at"]), int(v["n"])))
+            except (ValueError, KeyError, TypeError):
+                continue
+        rows["follower_snapshots"] = _append(wh, "follower_snapshots", followers)
+
+        wh.execute("INSERT INTO raw._loads VALUES (?, ?, now(), ?)", (path.name, taken, json.dumps(rows)))
+        wh.execute("COMMIT")
+    except Exception:
+        wh.execute("ROLLBACK")
+        raise
+    finally:
+        src.close()
+    return LoadResult(path.name, rows)
+
+
+def extract(backups: Path, warehouse: Path) -> list[LoadResult]:
+    """Load every snapshot in `backups` not loaded before. Returns what each new one added."""
+    warehouse.parent.mkdir(parents=True, exist_ok=True)
+    wh = duckdb.connect(str(warehouse))
+    try:
+        wh.execute(DDL)
+        done = {r[0] for r in wh.execute("SELECT file FROM raw._loads").fetchall()}
+        latest_done = wh.execute("SELECT MAX(snapshot_at) FROM raw._loads").fetchone()[0]
+        results = []
+        for taken, path in snapshots(backups):
+            # Mutable tables take the newest state, so never apply an older snapshot after a newer one.
+            if path.name in done or (latest_done and taken <= latest_done):
+                continue
+            results.append(load_snapshot(wh, path, taken))
+        return results
+    finally:
+        wh.close()

@@ -1,0 +1,7 @@
+murmel:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      path: "{{ env_var('MURMEL_WAREHOUSE', '../warehouse/murmel.duckdb') }}"
+      threads: 1
