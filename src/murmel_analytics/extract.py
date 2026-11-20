@@ -26,7 +26,7 @@ import duckdb
 SNAPSHOT_RE = re.compile(r"^world-(\d{4}-\d{2}-\d{2})_(\d{2})-(\d{2})-(\d{2})\.db$")
 
 # The only keys kept from events.data. Anything else (e.g. a visitor's name on an offering) is dropped.
-EVENT_DATA_KEYS = ("mode", "model", "locationId", "minutes", "artifactId", "kind", "photograph", "exhibit")
+EVENT_DATA_KEYS = ("mode", "model", "locationId", "minutes", "artifactId", "kind", "photograph", "exhibit", "reflection")
 
 # Action narration is templated: "<name> sets off for X." We classify only the part before the
 # first quote, so a title or a note's text can never change the label.
@@ -93,6 +93,8 @@ CREATE TABLE IF NOT EXISTS raw.store_sales (id VARCHAR, at_ms BIGINT, product_id
 CREATE TABLE IF NOT EXISTS raw.social_posts (id BIGINT, at_ms BIGINT, platform VARCHAR, kind VARCHAR, artifact_id BIGINT, is_reply BOOLEAN);
 CREATE TABLE IF NOT EXISTS raw.memory_snapshots (snapshot_at TIMESTAMP, id BIGINT, at_ms BIGINT, kind VARCHAR, importance DOUBLE, last_accessed_ms BIGINT);
 CREATE TABLE IF NOT EXISTS raw.follower_snapshots (snapshot_at TIMESTAMP, platform VARCHAR, checked_at BIGINT, followers BIGINT);
+-- Columns added after the first release (new columns go at the end, in this order).
+ALTER TABLE raw.events ADD COLUMN IF NOT EXISTS is_reflection BOOLEAN;
 """
 
 
@@ -146,7 +148,7 @@ def _event_rows(src: sqlite3.Connection, after: int) -> list[tuple]:
             d.get("locationId") if isinstance(d.get("locationId"), str) else None,
             minutes, artifact_id,
             d.get("kind") if isinstance(d.get("kind"), str) else None,
-            bool(d.get("photograph")), bool(d.get("exhibit")),
+            bool(d.get("photograph")), bool(d.get("exhibit")), bool(d.get("reflection")),
         ))
     return out
 

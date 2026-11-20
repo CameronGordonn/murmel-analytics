@@ -11,5 +11,6 @@ select
     artifact_id,
     artifact_kind,
     is_photograph,
-    is_exhibit
+    is_exhibit,
+    coalesce(is_reflection, false) as is_reflection
 from {{ source('raw', 'events') }}

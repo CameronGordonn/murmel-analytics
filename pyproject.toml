@@ -10,6 +10,7 @@ requires-python = ">=3.12"
 dependencies = [
     "dbt-duckdb>=1.11.1",
     "duckdb>=2.0.0",
+    "numpy>=2.5.5",
 ]
 
 [project.scripts]
@@ -22,6 +23,13 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "pytest>=9.2.0",
+]
+notebooks = [
+    "ipykernel>=7.4.0",
+    "matplotlib>=3.11.2",
+    "nbconvert>=7.17.2",
+    "nbformat>=5.11.1",
+    "pandas>=3.1.1",
 ]
 
 [tool.pytest.ini_options]

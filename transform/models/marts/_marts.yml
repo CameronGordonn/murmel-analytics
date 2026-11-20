@@ -18,3 +18,15 @@ models:
     columns:
       - name: p
         data_tests: [not_null]
+  - name: fct_moments
+    description: >
+      One row per paid model call, with what Murmel did before the next one. `outcome` is the moment's
+      most significant result: reflect > make_or_share > move > sleep > other (ate, planted, set a goal…) > nothing.
+    columns:
+      - name: ledger_id
+        data_tests: [unique, not_null]
+      - name: outcome
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [reflect, make_or_share, move, sleep, other, nothing]

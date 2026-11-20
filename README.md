@@ -14,7 +14,10 @@ raw.*        DuckDB (warehouse/murmel.duckdb, git-ignored)
         │  dbt
         ▼
 staging.*    typed, Pacific-time, renamed
-marts.*      fct_daily · fct_model_calls · fct_action_transitions
+marts.*      fct_daily · fct_model_calls · fct_moments · fct_action_transitions
+        │  analysis.py (tested) + notebooks/
+        ▼
+runway forecast · break-even · where the money goes · behaviour
 ```
 
 ## Run it
@@ -23,6 +26,12 @@ marts.*      fct_daily · fct_model_calls · fct_action_transitions
 uv sync
 uv run murmel-analytics refresh      # extract new snapshots, then dbt build (models + data tests)
 uv run pytest                        # extractor, privacy and end-to-end tests
+```
+
+To re-run the notebooks against fresh data:
+
+```bash
+uv run --group notebooks jupyter nbconvert --to notebook --execute --inplace notebooks/*.ipynb
 ```
 
 Set `MURMEL_BACKUPS` or `MURMEL_WAREHOUSE` (or use `--backups`/`--warehouse`) to point elsewhere.
@@ -43,12 +52,23 @@ The extractor is the privacy boundary. No free text is loaded: no visitor chat o
 
 Each snapshot is recorded in `raw._loads` and never loaded twice, and an older snapshot is never applied after a newer one.
 
+## Notebooks
+
+| Notebook | Question | Method |
+|---|---|---|
+| `01_runway.ipynb` | When does the wallet run out, and what would stop the clock? | Monte Carlo with an hour-of-day bootstrap plus a log-normal pace term per simulated future; scenario table; break-even sales by price after store fees |
+| `02_moments_and_behaviour.ipynb` | Where does the money go, and how varied are Murmel's days? | Spend attributed to each paid call's outcome (`fct_moments`); daily entropy of doings; back-and-forth detection; next-action probabilities |
+
+The notebooks only read the warehouse, so their outputs contain aggregates, never private text. They only
+*forecast the present pace*: the uncertainty bands cover noise and pace, not Murmel deciding to live differently.
+
 ## Data tests
 
 - unique and not-null keys;
 - ledger kinds are known;
 - model calls only ever take money out;
-- each day's closing balance reconciles exactly with the ledger.
+- each day's closing balance reconciles exactly with the ledger;
+- every dollar of model spend belongs to exactly one moment.
 
 ## Where findings go
 
