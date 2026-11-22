@@ -12,5 +12,13 @@ select
     artifact_kind,
     is_photograph,
     is_exhibit,
-    coalesce(is_reflection, false) as is_reflection
+    coalesce(is_reflection, false) as is_reflection,
+    tool,
+    reflect_tier,
+    reflect_moments,
+    reflect_idle,
+    reflect_actions,
+    reflect_kinds,
+    reflect_making,
+    reflect_people
 from {{ source('raw', 'events') }}

@@ -26,7 +26,28 @@ import duckdb
 SNAPSHOT_RE = re.compile(r"^world-(\d{4}-\d{2}-\d{2})_(\d{2})-(\d{2})-(\d{2})\.db$")
 
 # The only keys kept from events.data. Anything else (e.g. a visitor's name on an offering) is dropped.
-EVENT_DATA_KEYS = ("mode", "model", "locationId", "minutes", "artifactId", "kind", "photograph", "exhibit", "reflection")
+EVENT_DATA_KEYS = ("mode", "model", "locationId", "minutes", "artifactId", "kind", "photograph", "exhibit", "reflection", "tool", "why")
+
+# data.tool (auto_ai #70) is a tool's identifier. Anything that isn't shaped like one is dropped.
+TOOL_RE = re.compile(r"^[a-z][a-z_]{0,39}$")
+
+# A reflection's data.why is built from counts only (auto_ai brain/tally.ts reflectModeFor), e.g.
+# "varied: 6 moments, 0 idle, 10 actions of 5 kinds, making 1, people 0". We keep the tier label (from
+# an allowlist) and the numbers, never the string itself.
+REFLECT_TIERS = ("quiet", "routine", "narrow", "varied", "full", "fixed", "weekly look-back")
+WHY_RE = re.compile(
+    r"^(quiet|routine|narrow|varied|full): (\d+) moments, (\d+) idle, (\d+) actions of (\d+) kinds, making (\d+), people (\d+)$"
+)
+
+
+def parse_reflection_why(why: object) -> tuple:
+    """(tier, moments, idle, actions, kinds, making, people); all None unless it matches the known shape."""
+    if not isinstance(why, str):
+        return (None,) * 7
+    m = WHY_RE.match(why)
+    if m:
+        return (m.group(1), *(int(g) for g in m.groups()[1:]))
+    return (why if why in REFLECT_TIERS else None,) + (None,) * 6
 
 # Action narration is templated: "<name> sets off for X." We classify only the part before the
 # first quote, so a title or a note's text can never change the label.
@@ -95,6 +116,14 @@ CREATE TABLE IF NOT EXISTS raw.memory_snapshots (snapshot_at TIMESTAMP, id BIGIN
 CREATE TABLE IF NOT EXISTS raw.follower_snapshots (snapshot_at TIMESTAMP, platform VARCHAR, checked_at BIGINT, followers BIGINT);
 -- Columns added after the first release (new columns go at the end, in this order).
 ALTER TABLE raw.events ADD COLUMN IF NOT EXISTS is_reflection BOOLEAN;
+ALTER TABLE raw.events ADD COLUMN IF NOT EXISTS tool VARCHAR;
+ALTER TABLE raw.events ADD COLUMN IF NOT EXISTS reflect_tier VARCHAR;
+ALTER TABLE raw.events ADD COLUMN IF NOT EXISTS reflect_moments BIGINT;
+ALTER TABLE raw.events ADD COLUMN IF NOT EXISTS reflect_idle BIGINT;
+ALTER TABLE raw.events ADD COLUMN IF NOT EXISTS reflect_actions BIGINT;
+ALTER TABLE raw.events ADD COLUMN IF NOT EXISTS reflect_kinds BIGINT;
+ALTER TABLE raw.events ADD COLUMN IF NOT EXISTS reflect_making BIGINT;
+ALTER TABLE raw.events ADD COLUMN IF NOT EXISTS reflect_people BIGINT;
 """
 
 
@@ -139,6 +168,7 @@ def _event_rows(src: sqlite3.Connection, after: int) -> list[tuple]:
             raw = {}
         d = {k: raw.get(k) for k in EVENT_DATA_KEYS} if isinstance(raw, dict) else {}
         action = classify_action(r["text"]) if r["type"] == "action" and r["actor"] == "agent" else None
+        tool = d["tool"] if isinstance(d.get("tool"), str) and TOOL_RE.match(d["tool"]) else None
         artifact_id = d["artifactId"] if isinstance(d.get("artifactId"), int) else None
         minutes = d["minutes"] if isinstance(d.get("minutes"), (int, float)) else None
         out.append((
@@ -149,6 +179,8 @@ def _event_rows(src: sqlite3.Connection, after: int) -> list[tuple]:
             minutes, artifact_id,
             d.get("kind") if isinstance(d.get("kind"), str) else None,
             bool(d.get("photograph")), bool(d.get("exhibit")), bool(d.get("reflection")),
+            tool,
+            *(parse_reflection_why(d.get("why")) if d.get("reflection") else (None,) * 7),
         ))
     return out
 

@@ -16,6 +16,14 @@ models:
     columns:
       - name: event_id
         data_tests: [unique, not_null]
+      - name: tool
+        description: The tool that emitted the event (auto_ai#70; null on older events and on events outside a tool).
+      - name: reflect_tier
+        description: Why a reflection ran on its model (brain/tally.ts reflectModeFor). The reflect_* counts describe the stretch it reflected on.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['quiet', 'routine', 'narrow', 'varied', 'full', 'fixed', 'weekly look-back']
   - name: stg_artifacts
     columns:
       - name: artifact_id

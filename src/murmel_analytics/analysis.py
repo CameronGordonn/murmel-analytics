@@ -168,3 +168,49 @@ def alternation_runs(seq: list[str], min_length: int = 4) -> list[Alternation]:
             runs.append(Alternation(seq[i], seq[i + 1], i, length))
         i = j if length > 2 else i + 1
     return runs
+
+
+# ---------- prompt cache and reflection cadence (notebook 03) ----------
+
+# Anthropic prompt-cache multipliers on base input price: a write is 1.25x (5-minute TTL) or 2x (1-hour);
+# a read is 0.1x on Haiku 5.5. A read refreshes the entry's TTL.
+CACHE_WRITE = {5: 1.25, 60: 2.0}
+
+
+def cache_prefix_cost(times_min: np.ndarray, policy, read_mult: float = 0.1) -> float:
+    """Cost of the cached prefix over a call sequence, in units of (prefix tokens x base price).
+
+    `policy(i, prev_gap, next_gap) -> (ttl_minutes, mark)` decides, per call, whether the prompt is marked
+    for caching and with which TTL. Unmarked calls on a cold cache pay 1x; any call on a warm cache reads.
+    """
+    t = np.asarray(times_min, dtype=float)
+    cost, expires = 0.0, -np.inf
+    for i, now in enumerate(t):
+        prev_gap = now - t[i - 1] if i else np.inf
+        next_gap = t[i + 1] - now if i + 1 < len(t) else np.inf
+        ttl, mark = policy(i, prev_gap, next_gap)
+        if now < expires:
+            cost += read_mult
+            if mark:
+                expires = max(expires, now + ttl)
+        elif mark:
+            cost += CACHE_WRITE[ttl]
+            expires = now + ttl
+        else:
+            cost += 1.0
+    return cost
+
+
+def reflections_with_floor(stretch_actions: list[int], min_actions: int) -> int:
+    """How many of these trigger points would reflect if a reflection needed `min_actions` since the last one.
+
+    Each entry is the number of actions in a stretch that ended in a reflection; a stretch below the floor
+    rolls its actions into the next one instead of reflecting.
+    """
+    n, carried = 0, 0
+    for a in stretch_actions:
+        carried += a
+        if carried >= min_actions:
+            n += 1
+            carried = 0
+    return n

@@ -9,7 +9,7 @@ from murmel_analytics import transform
 from murmel_analytics.extract import classify_action, extract
 
 # Things that must never reach the warehouse.
-SECRETS = ["Sam Private", "my pin is 4321", "a note only for Sam", "@stranger.bsky.social", "mention secret", "poem body text", "memory about Sam"]
+SECRETS = ["why Sam Private", "Sam Private", "my pin is 4321", "a note only for Sam", "@stranger.bsky.social", "mention secret", "poem body text", "memory about Sam"]
 
 SCHEMA = """
 CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -52,7 +52,12 @@ def make_snapshot(folder: Path, name: str, extra: bool = False) -> Path:
             (T0 + 2 * H, "chat", "visitor", "my pin is 4321", json.dumps({"visitor": "Sam Private"})),
             (T0 + 2 * H, "offering", "visitor", "Sam Private leaves a shell", json.dumps({"visitor": "Sam Private", "locationId": "garden"})),
             (T0 + 3 * H, "action", "agent", 'Murmel wrote a poem: "sets off for nowhere"', json.dumps({"artifactId": 1, "kind": "writing"})),
-            (T0 + 4 * H, "slept", "agent", "Murmel sleeps.", json.dumps({"minutes": 60})),
+            (T0 + 4 * H, "slept", "agent", "Murmel sleeps.", json.dumps({"minutes": 60, "tool": "sleep_for"})),
+            (T0 + 4 * H, "action", "agent", "Murmel says hi.", json.dumps({"tool": "Sam Private"})),
+            (T0 + 5 * H, "thought", "agent", "(reflecting) I liked Sam Private", json.dumps(
+                {"reflection": True, "mode": "normal", "why": "varied: 6 moments, 1 idle, 10 actions of 5 kinds, making 1, people 2"})),
+            (T0 + 6 * H, "thought", "agent", "(reflecting) hm", json.dumps({"reflection": True, "mode": "normal", "why": "weekly look-back"})),
+            (T0 + 7 * H, "thought", "agent", "(reflecting) hm", json.dumps({"reflection": True, "mode": "quick", "why": "why Sam Private"})),
         ],
     )
     con.execute("INSERT INTO artifacts (at, kind, title, statement, content, source) VALUES (?, 'writing', 'Tide', 'x', 'poem body text', '')", (T0 + 3 * H,))
@@ -103,12 +108,17 @@ def test_no_private_text_reaches_the_warehouse(tmp_path: Path):
     for s in SECRETS:
         assert s not in text
     con = duckdb.connect(str(wh), read_only=True)
-    assert con.execute("SELECT action FROM raw.events WHERE action IS NOT NULL ORDER BY id").fetchall() == [("move",), ("leave_note",), ("write",)]
+    assert con.execute("SELECT action FROM raw.events WHERE action IS NOT NULL ORDER BY id").fetchall() == [("move",), ("leave_note",), ("write",), ("other",)]
     assert con.execute("SELECT model, mode, tokens_cache_read FROM raw.ledger WHERE kind = 'compute' ORDER BY id").fetchall() == [
         ("claude-haiku-5-5", "quick", 900),
         ("claude-opus-5-5", "deep", 0),
     ]
     assert con.execute("SELECT platform, followers FROM raw.follower_snapshots").fetchall() == [("bluesky", 4)]
+    assert con.execute("SELECT tool FROM raw.events WHERE tool IS NOT NULL").fetchall() == [("sleep_for",)]
+    assert con.execute(
+        "SELECT reflect_tier, reflect_moments, reflect_idle, reflect_actions, reflect_kinds, reflect_making, reflect_people"
+        " FROM raw.events WHERE is_reflection ORDER BY id"
+    ).fetchall() == [("varied", 6, 1, 10, 5, 1, 2), ("weekly look-back", None, None, None, None, None, None), (None,) * 7]
 
 
 def test_loads_incrementally_and_only_forward(tmp_path: Path):

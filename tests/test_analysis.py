@@ -4,6 +4,8 @@ import numpy as np
 import pytest
 
 from murmel_analytics.analysis import (
+    cache_prefix_cost,
+    reflections_with_floor,
     alternation_runs,
     log_pace_sd,
     by_hour_of_day,
@@ -76,3 +78,21 @@ def test_pace_uncertainty_widens_the_bands_but_keeps_the_mean():
     assert wide.daily_spend.mean() == pytest.approx(0.24, rel=0.03)
     assert log_pace_sd(np.array([0.07, 0.12])) == pytest.approx(abs(np.log(0.12 / 0.07)) / np.sqrt(2))
     assert log_pace_sd(np.array([0.1])) == 0.0
+
+
+def test_cache_cost_warm_cold_and_unmarked():
+    always5 = lambda i, prev, nxt: (5, True)
+    # Three calls a minute apart: one write, then two reads.
+    assert cache_prefix_cost([0, 1, 2], always5) == pytest.approx(1.25 + 0.1 + 0.1)
+    # A gap longer than the TTL pays a second write.
+    assert cache_prefix_cost([0, 10], always5) == pytest.approx(2.5)
+    # The 1-hour TTL bridges the gap at a dearer write.
+    assert cache_prefix_cost([0, 10], lambda i, p, n: (60, True)) == pytest.approx(2.0 + 0.1)
+    # Never marking costs 1x per call.
+    assert cache_prefix_cost([0, 1, 2], lambda i, p, n: (5, False)) == pytest.approx(3.0)
+
+
+def test_reflection_floor_rolls_small_stretches_forward():
+    assert reflections_with_floor([10, 7, 13, 8], 0) == 4
+    assert reflections_with_floor([10, 7, 13, 8], 12) == 2  # 10+7, 13; the last 8 is still waiting
+    assert reflections_with_floor([], 5) == 0

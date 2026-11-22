@@ -58,6 +58,7 @@ Each snapshot is recorded in `raw._loads` and never loaded twice, and an older s
 |---|---|---|
 | `01_runway.ipynb` | When does the wallet run out, and what would stop the clock? | Monte Carlo with an hour-of-day bootstrap plus a log-normal pace term per simulated future; scenario table; break-even sales by price after store fees |
 | `02_moments_and_behaviour.ipynb` | Where does the money go, and how varied are Murmel's days? | Spend attributed to each paid call's outcome (`fct_moments`); daily entropy of doings; back-and-forth detection; next-action probabilities |
+| `03_cache_and_reflection.ipynb` | Would a different prompt-cache policy save money, and do reflections follow activity? | Replays real call times under each caching policy (`cache_prefix_cost`); reflection stretches from `data.why` counts, with a minimum-actions floor (`reflections_with_floor`) |
 
 The notebooks only read the warehouse, so their outputs contain aggregates, never private text. They only
 *forecast the present pace*: the uncertainty bands cover noise and pace, not Murmel deciding to live differently.
