@@ -30,3 +30,15 @@ models:
           - accepted_values:
               arguments:
                 values: [reflect, make_or_share, move, sleep, other, nothing]
+  - name: fct_reflection_stretches
+    description: >
+      One row per tiered reflection, with the brain's tally counts and, once tools were recorded (auto_ai #70),
+      the tools behind them. `varied_by` names the rule that sent a 'varied' stretch to the bigger model.
+    columns:
+      - name: event_id
+        data_tests: [unique, not_null]
+      - name: varied_by
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [making, posts_only, people_or_visitors, four_kinds]

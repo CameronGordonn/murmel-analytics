@@ -1,0 +1,15 @@
+version: 2
+
+seeds:
+  - name: tool_activity
+    description: >
+      Each of Murmel's tools and the activity it counts as in a reflection tally. Copied from `BY_TOOL` in
+      auto_ai `server/src/brain/tally.ts`; update it when a tool is added there.
+    columns:
+      - name: tool
+        data_tests: [unique, not_null]
+      - name: activity
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [food, rest, moving, looking, handling, making, people, shop, self, abilities]

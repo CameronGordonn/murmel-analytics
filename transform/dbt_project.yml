@@ -3,6 +3,7 @@ version: "0.1.0"
 profile: murmel
 model-paths: ["models"]
 macro-paths: ["macros"]
+seed-paths: ["seeds"]
 test-paths: ["tests"]
 target-path: "target"
 log-path: "logs"
@@ -19,3 +20,7 @@ models:
 
 flags:
   send_anonymous_usage_stats: false
+
+seeds:
+  murmel:
+    +schema: staging
