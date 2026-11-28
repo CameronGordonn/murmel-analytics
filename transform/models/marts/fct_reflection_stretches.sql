@@ -14,6 +14,8 @@ with all_reflections as (
         reflect_kinds,
         reflect_making,
         reflect_people,
+        reflect_trigger,
+        reflect_done,
         lag(event_id) over (order by event_id) as prev_event_id
     from {{ ref('stg_events') }}
     where reflect_tier is not null
@@ -59,6 +61,9 @@ select
     r.reflect_kinds,
     r.reflect_making,
     r.reflect_people,
+    -- What started it and the actions done since the last reflection (auto_ai #79; null before it).
+    r.reflect_trigger,
+    r.reflect_done,
     -- Tools are only trustworthy when the whole stretch came after tool names were recorded.
     r.prev_event_id is not null and r.prev_event_id >= (select event_id from first_tool) as tools_recorded,
     p.tool_events,

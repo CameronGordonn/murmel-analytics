@@ -55,9 +55,9 @@ def make_snapshot(folder: Path, name: str, extra: bool = False) -> Path:
             (T0 + 4 * H, "slept", "agent", "Murmel sleeps.", json.dumps({"minutes": 60, "tool": "sleep_for"})),
             (T0 + 4 * H, "action", "agent", "Murmel says hi.", json.dumps({"tool": "Sam Private"})),
             (T0 + 5 * H, "thought", "agent", "(reflecting) I liked Sam Private", json.dumps(
-                {"reflection": True, "mode": "normal", "why": "varied: 6 moments, 1 idle, 10 actions of 5 kinds, making 1, people 2"})),
+                {"reflection": True, "mode": "normal", "why": "varied: 6 moments, 1 idle, 10 actions of 5 kinds, making 1, people 2", "trigger": "nap", "done": 14})),
             (T0 + 6 * H, "thought", "agent", "(reflecting) hm", json.dumps({"reflection": True, "mode": "normal", "why": "weekly look-back"})),
-            (T0 + 7 * H, "thought", "agent", "(reflecting) hm", json.dumps({"reflection": True, "mode": "quick", "why": "why Sam Private"})),
+            (T0 + 7 * H, "thought", "agent", "(reflecting) hm", json.dumps({"reflection": True, "mode": "quick", "why": "why Sam Private", "trigger": "Sam Private", "done": "4321"})),
         ],
     )
     con.execute("INSERT INTO artifacts (at, kind, title, statement, content, source) VALUES (?, 'writing', 'Tide', 'x', 'poem body text', '')", (T0 + 3 * H,))
@@ -119,6 +119,9 @@ def test_no_private_text_reaches_the_warehouse(tmp_path: Path):
         "SELECT reflect_tier, reflect_moments, reflect_idle, reflect_actions, reflect_kinds, reflect_making, reflect_people"
         " FROM raw.events WHERE is_reflection ORDER BY id"
     ).fetchall() == [("varied", 6, 1, 10, 5, 1, 2), ("weekly look-back", None, None, None, None, None, None), (None,) * 7]
+    assert con.execute("SELECT reflect_trigger, reflect_done FROM raw.events WHERE is_reflection ORDER BY id").fetchall() == [
+        ("nap", 14), (None, None), (None, None),
+    ]
 
 
 def test_loads_incrementally_and_only_forward(tmp_path: Path):

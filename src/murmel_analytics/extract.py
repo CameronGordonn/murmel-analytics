@@ -26,7 +26,7 @@ import duckdb
 SNAPSHOT_RE = re.compile(r"^world-(\d{4}-\d{2}-\d{2})_(\d{2})-(\d{2})-(\d{2})\.db$")
 
 # The only keys kept from events.data. Anything else (e.g. a visitor's name on an offering) is dropped.
-EVENT_DATA_KEYS = ("mode", "model", "locationId", "minutes", "artifactId", "kind", "photograph", "exhibit", "reflection", "tool", "why")
+EVENT_DATA_KEYS = ("mode", "model", "locationId", "minutes", "artifactId", "kind", "photograph", "exhibit", "reflection", "tool", "why", "trigger", "done")
 
 # data.tool (auto_ai #70) is a tool's identifier. Anything that isn't shaped like one is dropped.
 TOOL_RE = re.compile(r"^[a-z][a-z_]{0,39}$")
@@ -38,6 +38,18 @@ REFLECT_TIERS = ("quiet", "routine", "narrow", "varied", "full", "fixed", "weekl
 WHY_RE = re.compile(
     r"^(quiet|routine|narrow|varied|full): (\d+) moments, (\d+) idle, (\d+) actions of (\d+) kinds, making (\d+), people (\d+)$"
 )
+
+
+# Since auto_ai #79 a reflection also records what started it and how many actions Murmel had
+# completed since the last one (the floor is REFLECT_MIN_ACTIONS). The trigger is kept only from this allowlist.
+REFLECT_TRIGGERS = ("importance", "nap", "night", "look-back")
+
+
+def parse_reflection_trigger(trigger: object, done: object) -> tuple:
+    """(trigger, done); each None unless it has the known shape."""
+    t = trigger if isinstance(trigger, str) and trigger in REFLECT_TRIGGERS else None
+    n = done if isinstance(done, int) and not isinstance(done, bool) and 0 <= done < 100_000 else None
+    return (t, n)
 
 
 def parse_reflection_why(why: object) -> tuple:
@@ -124,6 +136,8 @@ ALTER TABLE raw.events ADD COLUMN IF NOT EXISTS reflect_actions BIGINT;
 ALTER TABLE raw.events ADD COLUMN IF NOT EXISTS reflect_kinds BIGINT;
 ALTER TABLE raw.events ADD COLUMN IF NOT EXISTS reflect_making BIGINT;
 ALTER TABLE raw.events ADD COLUMN IF NOT EXISTS reflect_people BIGINT;
+ALTER TABLE raw.events ADD COLUMN IF NOT EXISTS reflect_trigger VARCHAR;
+ALTER TABLE raw.events ADD COLUMN IF NOT EXISTS reflect_done BIGINT;
 """
 
 
@@ -181,6 +195,7 @@ def _event_rows(src: sqlite3.Connection, after: int) -> list[tuple]:
             bool(d.get("photograph")), bool(d.get("exhibit")), bool(d.get("reflection")),
             tool,
             *(parse_reflection_why(d.get("why")) if d.get("reflection") else (None,) * 7),
+            *(parse_reflection_trigger(d.get("trigger"), d.get("done")) if d.get("reflection") else (None, None)),
         ))
     return out
 

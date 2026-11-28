@@ -20,5 +20,7 @@ select
     reflect_actions,
     reflect_kinds,
     reflect_making,
-    reflect_people
+    reflect_people,
+    reflect_trigger,
+    reflect_done
 from {{ source('raw', 'events') }}
