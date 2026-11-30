@@ -18,13 +18,15 @@ import json
 import re
 import sqlite3
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from pathlib import Path
 
 import duckdb
 
 from . import schema
 
+PACIFIC = ZoneInfo("America/Los_Angeles")  # the island's time zone; the warehouse's days are Pacific days
 SNAPSHOT_RE = re.compile(r"^world-(\d{4}-\d{2}-\d{2})_(\d{2})-(\d{2})-(\d{2})\.db$")
 
 # The only keys kept from events.data. Anything else (e.g. a visitor's name on an offering) is dropped.
@@ -107,12 +109,14 @@ def classify_action(text: str) -> str:
 
 
 def snapshot_time(path: Path) -> datetime | None:
-    """The server-local time a snapshot was taken, from its file name."""
+    """The Pacific time a snapshot was taken (naive, like every other timestamp in the warehouse).
+    auto_ai deploy/backup.mjs names files from toISOString(), which is UTC."""
     m = SNAPSHOT_RE.match(path.name)
     if not m:
         return None
     day, hh, mm, ss = m.groups()
-    return datetime.fromisoformat(f"{day}T{hh}:{mm}:{ss}")
+    utc = datetime.fromisoformat(f"{day}T{hh}:{mm}:{ss}").replace(tzinfo=timezone.utc)
+    return utc.astimezone(PACIFIC).replace(tzinfo=None)
 
 
 def snapshots(folder: Path) -> list[tuple[datetime, Path]]:

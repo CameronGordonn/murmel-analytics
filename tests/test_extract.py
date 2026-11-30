@@ -6,7 +6,7 @@ import duckdb
 import pytest
 
 from murmel_analytics import transform
-from murmel_analytics.extract import classify_action, extract, post_label
+from murmel_analytics.extract import classify_action, extract, post_label, snapshot_time
 
 # Things that must never reach the warehouse.
 SECRETS = ["why Sam Private", "Sam Private", "my pin is 4321", "a note only for Sam", "@stranger.bsky.social", "mention secret", "poem body text", "memory about Sam"]
@@ -184,3 +184,11 @@ def test_post_label():
     assert post_label("", ("shop",), empty="none") == "none"
     assert post_label(None, ("shop",)) is None
     assert post_label(3, ("shop",)) == "other"
+
+
+def test_snapshot_names_are_utc_and_become_pacific():
+    # The daily 04:17 PT backup (winter, UTC-8) and an evening one that is already "tomorrow" in UTC.
+    assert snapshot_time(Path("world-2026-11-29_12-17-02.db")).isoformat() == "2026-11-29T04:17:02"
+    assert snapshot_time(Path("world-2026-11-26_02-55-59.db")).isoformat() == "2026-11-25T18:55:59"
+    assert snapshot_time(Path("world-2026-07-01_11-17-00.db")).isoformat() == "2026-07-01T04:17:00"  # summer, UTC-7
+    assert snapshot_time(Path("notes.db")) is None
