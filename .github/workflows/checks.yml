@@ -16,7 +16,7 @@ jobs:
       DO_NOT_TRACK: "1"
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.0  # setup-uv has no moving major tag
       - run: uv sync --frozen
       - name: Tests (extractor and privacy, statistics, dbt end to end on synthetic snapshots)
         run: uv run pytest
