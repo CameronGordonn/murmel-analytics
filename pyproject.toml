@@ -36,3 +36,5 @@ notebooks = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = ["slow: runs dbt end to end (a few seconds)"]
+# A numeric warning is a bug in an estimate (see RunwaySim.quantiles), so it fails the tests.
+filterwarnings = ["error::RuntimeWarning"]
