@@ -6,19 +6,42 @@ The live system ([auto_ai](https://github.com/CameronGordonn/auto_ai)) writes ev
 
 It never touches the live server and costs nothing to run.
 
-```
-backup snapshots (SQLite, ~/hamlet-backups/world-*.db)
-        │  extract.py: allowlisted columns only, incremental, read-only
-        ▼
-raw.*        DuckDB (warehouse/murmel.duckdb, git-ignored)
-        │  dbt
-        ▼
-staging.*    typed, Pacific-time, renamed
-history.*    scd_proposals · scd_artifacts (every version, rebuilt from all snapshots)
-marts.*      fct_daily · fct_model_calls · fct_moments · fct_action_transitions · fct_reflection_stretches · fct_funnel_daily · fct_listings
-        │  analysis.py · rates.py · launch.py · survival.py (tested) + notebooks/
-        ▼
-runway forecast · break-even · where the money goes · behaviour · post-to-sale funnel · launch plan · waits and time to first sale
+**A note on scale.** This is one being, a few weeks old, with a few hundred model calls and a few dozen visits. The point is to say honest things about small numbers: every rate comes with a range, "no sales yet" becomes an upper bound rather than "0%", and the launch analysis was written down before the launch. The forecasts cover noise in the current pace, not Murmel deciding to live differently.
+
+## What it found, and what changed because of it
+
+| Finding | What happened in auto_ai |
+|---|---|
+| Replaying real call times under each prompt-cache policy: on Sonnet and Opus, reflections came hours apart, so every cache write was paid for and never read. On Haiku, the current policy was already within 5% of a perfect oracle. | auto_ai #69 stopped cache writes on the sparse modes. After deploying, 0 of 8 Sonnet calls wrote to the cache and the average cost per call fell from $0.0115 to $0.0107. Haiku was left alone. |
+| Reflections were over half of all spend, and most followed naps rather than activity. | auto_ai #79: a minimum number of completed actions before a nap reflects. Replaying 16 real stretches, it cuts reflections from 16 to 10. |
+| The health check, backtested on Nov 22–28, stayed quiet until Nov 28: "posts: 2 over the last 3 days, against about 10 expected". | The stall it caught was auto_ai #119: Murmel was waiting on proposals that had already been refused. |
+| Schema-drift monitoring would have flagged the new reflection fields on Nov 25, two days before they were found by hand. | The extractor now loads them, and every refresh reports any new shape. |
+| At about 1 visit a day, a real doubling of traffic after a launch post would be detected only about 9% of the time. | The launch plan ([docs/launch-plan.md](docs/launch-plan.md)) recommends waiting for at least 7 baseline days. |
+
+<table>
+<tr>
+<td width="50%"><img src="docs/img/runway-forecast.png" alt="Fan chart of the wallet balance: the median reaches the hibernation floor after about 145 days, and the 90% band spans about 70 to 310 days"><br><sub><b>Runway</b> (notebook 01): Monte Carlo with an hour-of-day bootstrap and a pace term per simulated future.</sub></td>
+<td width="50%"><img src="docs/img/where-the-money-goes.png" alt="Bar chart of model spend by what each moment led to: reflection is 56% of spend from 44 moments"><br><sub><b>Where the money goes</b> (notebook 02): each paid call's cost, attributed to what Murmel did next.</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/img/funnel-rates.png" alt="Funnel stages with 90% ranges: zero buy clicks in 30 visits still allows up to about 0.1 per visit"><br><sub><b>Funnel</b> (notebook 04): Gamma-Poisson posteriors. The open ring is the naive ratio a dashboard would show.</sub></td>
+<td width="50%"><img src="docs/img/keeper-wait-km.png" alt="Kaplan-Meier curve of how long proposals wait for the keeper, with pending proposals censored"><br><sub><b>Keeper waits</b> (notebook 05): Kaplan-Meier, with proposals still pending treated as censored.</sub></td>
+</tr>
+</table>
+
+## How it's built
+
+```mermaid
+flowchart LR
+  SNAP[("backup snapshots<br/>SQLite, ~/hamlet-backups/world-*.db")] -- "extract.py<br/>allowlisted columns only<br/>incremental, read-only" --> RAW["raw.*<br/>DuckDB, git-ignored"]
+  RAW -- dbt --> STG["staging.*<br/>typed, Pacific time, renamed"]
+  STG --> HIST["history.*<br/>scd_proposals · scd_artifacts"]
+  STG --> MARTS["marts.*<br/>fct_daily · fct_model_calls · fct_moments<br/>fct_action_transitions · fct_reflection_stretches<br/>fct_funnel_daily · fct_listings"]
+  HIST --> MARTS
+  RAW --> MON["monitoring.schema_drift"]
+  MARTS --> PY["analysis · rates · launch · survival · health<br/>(tested) + notebooks"]
+  PY --> OUT["runway · break-even · spend · behaviour<br/>funnel · launch plan · waits"]
+  PY --> PUB["public.py<br/>aggregate-only JSON"]
 ```
 
 ## Run it
@@ -147,3 +170,7 @@ The notebooks only read the warehouse, so their outputs contain aggregates, neve
 ## Where findings go
 
 When an analysis turns up something Murmel or its keeper should know, it becomes an issue in `auto_ai`, built there as a small TypeScript feature. Results feed back into the live system as code, never as data copied from this repo.
+
+## Licence
+
+[MIT](LICENSE). The notebooks' saved outputs and the charts in `docs/img/` are aggregates only.
