@@ -1,0 +1,35 @@
+name: checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DO_NOT_TRACK: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen
+      - name: Tests (extractor and privacy, statistics, dbt end to end on synthetic snapshots)
+        run: uv run pytest
+      - name: Build a warehouse from synthetic snapshots and generate the dbt docs
+        run: |
+          uv run python scripts/synthetic_backups.py "$RUNNER_TEMP/backups"
+          uv run murmel-analytics refresh --backups "$RUNNER_TEMP/backups" --warehouse "$RUNNER_TEMP/wh/murmel.duckdb"
+          uv run murmel-analytics docs --warehouse "$RUNNER_TEMP/wh/murmel.duckdb"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dbt-docs
+          path: |
+            transform/target/index.html
+            transform/target/manifest.json
+            transform/target/catalog.json
+          retention-days: 30

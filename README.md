@@ -25,11 +25,31 @@ runway forecast · break-even · where the money goes · behaviour · post-to-sa
 
 ```bash
 uv sync
-uv run murmel-analytics refresh      # extract new snapshots, then dbt build (models + data tests)
+uv run murmel-analytics refresh      # extract new snapshots, dbt build (models + data tests), schema check, health note
 uv run pytest                        # extractor, privacy, statistics and end-to-end tests
 uv run murmel-analytics funnel       # post-to-sale rates with 90% ranges (--since YYYY-MM-DD)
 uv run murmel-analytics launch --day YYYY-MM-DD   # the pre-registered launch report (docs/launch-plan.md)
+uv run murmel-analytics health       # the latest health note
+uv run murmel-analytics docs         # dbt docs with the lineage graph, in transform/target/index.html
 ```
+
+## Running by itself
+
+- **After every backup pull.** auto_ai's `deploy/pull-backups.sh` runs `~/hamlet-backups/post-pull.sh` when a pull
+  brings new snapshots. Link it once: `ln -s ~/repos/murmel-analytics/scripts/post-pull.sh ~/hamlet-backups/post-pull.sh`.
+  It refreshes, logging to `warehouse/refresh.log`.
+- **A health note on each refresh** (`health.py`, saved to `warehouse/health.md` with a history in
+  `warehouse/health.log`):
+  - activity drops: actions, works made, posts and model calls over the last 1–3 days against what the 14
+    days before predict (quasi-Poisson; flagged when in the bottom 1% *and* under half the expected);
+  - stale snapshots, proposals waiting over 48 hours for the keeper, a runway under 30 days, schema drift.
+
+  Backtested on Nov 22–28, it raises nothing until Nov 28 ("posts: 2 over the last 3 days, against about 10
+  expected"), the stall auto_ai #119 fixed. Set `MURMEL_NTFY_TOPIC` to get alerts (never notes) on a phone.
+  The note describes; a quiet stretch can be Murmel's own choice.
+- **On GitHub** (`.github/workflows/checks.yml`), on every push to main and every pull request: the tests (including
+  dbt end to end on synthetic snapshots), then a warehouse built from `scripts/synthetic_backups.py`, with the
+  dbt docs site uploaded as the `dbt-docs` artifact. No real data ever goes to GitHub.
 
 To re-run the notebooks against fresh data:
 
