@@ -1,3 +1,5 @@
+import math
+import warnings
 from collections import Counter
 
 import numpy as np
@@ -13,6 +15,7 @@ from murmel_analytics.analysis import (
     sales_to_break_even,
     shannon_entropy,
     simulate_runway,
+    RunwaySim,
 )
 
 
@@ -28,6 +31,16 @@ def test_income_that_covers_spending_never_hits_the_floor():
     groups = [np.array([0.01])] * 24
     sim = simulate_runway(groups, balance=5, income_per_day=0.3, n_sims=10, horizon_days=100)
     assert np.isinf(sim.days_to_floor).all()
+
+
+def test_runway_quantiles_beyond_the_horizon_are_infinite_not_nan():
+    # Half the futures never reach the floor: interpolating between two of them used to give nan and a warning.
+    days = np.array([10.0, 20.0, np.inf, np.inf])
+    sim = RunwaySim(days_to_floor=days, balance_paths=np.zeros((4, 1)), daily_spend=np.zeros((4, 1)))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        q = sim.quantiles((0.0, 0.25, 0.95))
+    assert q[0.0] == 10.0 and q[0.25] == 17.5 and q[0.95] == math.inf
 
 
 def test_hour_of_day_bootstrap_keeps_the_daily_cycle():
