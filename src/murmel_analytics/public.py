@@ -66,9 +66,10 @@ def daily(con: duckdb.DuckDBPyConnection) -> list[dict]:
 
 
 def funnel_rows(con: duckdb.DuckDBPyConnection) -> list[dict]:
-    totals = con.execute(
+    cols = con.execute(
         "select * exclude (day, keeper_excluded, is_complete) from marts.fct_funnel_daily where is_complete and day >= ?", [FUNNEL_SINCE]
-    ).df().sum(numeric_only=True).to_dict()
+    ).fetchnumpy()
+    totals = {k: float(np.nansum(np.asarray(v, dtype=float))) for k, v in cols.items()}
     return [
         {"stage": s.name, "events": int(s.rate.events), "base": int(s.rate.exposure), "naive": round(s.rate.naive, 4),
          "mean": round(s.rate.mean, 4), "lo": round(s.rate.lo, 4), "hi": round(s.rate.hi, 4)}
