@@ -16,7 +16,7 @@ It never touches the live server and costs nothing to run.
 | Reflections were over half of all spend, and most followed naps rather than activity. | auto_ai #79: a minimum number of completed actions before a nap reflects. Replaying 16 real stretches, it cuts reflections from 16 to 10. |
 | The health check, backtested on Nov 22–28, stayed quiet until Nov 28: "posts: 2 over the last 3 days, against about 10 expected". | The stall it caught was auto_ai #119: Murmel was waiting on proposals that had already been refused. |
 | Schema-drift monitoring would have flagged the new reflection fields on Nov 25, two days before they were found by hand. | The extractor now loads them, and every refresh reports any new shape. |
-| At about 1 visit a day, a real doubling of traffic after a launch post would be detected only about 9% of the time. | The launch plan ([docs/launch-plan.md](docs/launch-plan.md)) recommends waiting for at least 7 baseline days. |
+| At about 1 visit a day, a true doubling of visits after a launch post would meet the pre-registered bar only about 9% of the time; only a lift to 5–6 visits a day is reliably seen. | The launch plan ([docs/launch-plan.md](docs/launch-plan.md)) treats "unclear" as its own outcome, not a failure, and labels a result with under 7 baseline days as a thin baseline. |
 
 <table>
 <tr>
