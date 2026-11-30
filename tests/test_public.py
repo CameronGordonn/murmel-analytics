@@ -11,7 +11,9 @@ from test_extract import SECRETS, make_snapshot
 
 
 def test_check_public_allows_only_numbers_dates_and_labels():
-    check_public([{"day": "2026-11-28", "visits": 3, "spent_usd": 0.05, "flagged": True, "p": None, "stage": "sales per visit", "kind": "work"}])
+    check_public(
+        [{"day": "2026-11-28", "visits": 3, "spent_usd": 0.05, "flagged": True, "p": None, "stage": "sales per visit", "kind": "work"}]
+    )
     check_public([{"last_snapshot": "2026-11-29 04:17"}])
     for bad in ({"note": "Sam Private"}, {"x": float("nan")}, {"Bad Key": 1}, {"stage": "sales per visit; Sam"}):
         with pytest.raises(NotPublic):

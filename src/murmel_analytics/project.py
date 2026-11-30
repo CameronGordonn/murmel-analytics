@@ -24,7 +24,9 @@ def transform(warehouse: Path, command: str = "build") -> bool:
     # A separate process, so dbt's DuckDB connection is closed when it finishes (DuckDB allows one writer per file).
     dbt = Path(sys.executable).parent / "dbt"
     env = {**os.environ, "MURMEL_WAREHOUSE": str(warehouse.resolve())}
-    res = subprocess.run([str(dbt), *command.split(), "--project-dir", str(TRANSFORM), "--profiles-dir", str(TRANSFORM), "--quiet"], env=env)
+    res = subprocess.run(
+        [str(dbt), *command.split(), "--project-dir", str(TRANSFORM), "--profiles-dir", str(TRANSFORM), "--quiet"], env=env
+    )
     return res.returncode == 0
 
 

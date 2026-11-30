@@ -126,5 +126,7 @@ def funnel_text(stages: list[Stage]) -> str:
         r = s.rate
         pct = f"{r.level:.0%}"
         naive = "n/a" if r.naive is None else f"{r.naive:.3g}"
-        lines.append(f"{s.name:<26} {r.events:>5g} / {r.exposure:<5g} naive {naive:<6} mean {r.mean:.3g}  {pct} range {r.lo:.3g}–{r.hi:.3g}")
+        lines.append(
+            f"{s.name:<26} {r.events:>5g} / {r.exposure:<5g} naive {naive:<6} mean {r.mean:.3g}  {pct} range {r.lo:.3g}–{r.hi:.3g}"
+        )
     return "\n".join(lines)

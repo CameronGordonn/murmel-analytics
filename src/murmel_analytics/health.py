@@ -27,6 +27,7 @@ import duckdb
 import numpy as np
 
 from .launch import counterfactual_totals
+from .sql import one
 
 SIGNALS = (("actions", "actions"), ("works_made", "works made"), ("posts_sent", "posts"), ("model_calls", "model calls"))
 WINDOWS = (1, 2, 3)
@@ -88,7 +89,10 @@ class Health:
 
     @property
     def alerts(self) -> list[str]:
-        a = [f"{d.label}: {d.observed:g} over the last {_days(d.days)}, against about {d.expected:g} expected (p={d.p:.3f})" for d in self.drops]
+        a = [
+            f"{d.label}: {d.observed:g} over the last {_days(d.days)}, against about {d.expected:g} expected (p={d.p:.3f})"
+            for d in self.drops
+        ]
         if self.snapshot_age_h > STALE_HOURS:
             a.append(f"the newest snapshot is {self.snapshot_age_h:.0f} hours old: are backups and pulls running?")
         if self.runway_days is not None and self.runway_days < RUNWAY_WARN_DAYS:
@@ -119,7 +123,7 @@ def check(con: duckdb.DuckDBPyConnection, now: datetime | None = None) -> Health
     from .extract import PACIFIC
 
     now = now or datetime.now(PACIFIC).replace(tzinfo=None)
-    snap = con.execute("select max(snapshot_at) from raw._loads").fetchone()[0]
+    snap = one(con, "select max(snapshot_at) from raw._loads")[0]
     last_complete = snap.date() - timedelta(days=1)
     daily = con.execute(
         """
@@ -134,17 +138,18 @@ def check(con: duckdb.DuckDBPyConnection, now: datetime | None = None) -> Health
         h.drops = detect_drops(daily["day"], {k: daily[k] for k, _ in SIGNALS})
         week = np.asarray(daily["spent_usd"], dtype=float)[-7:]
         h.spend_per_day = float(week.mean())
-    h.balance = float(con.execute("select coalesce(sum(amount_usd), 0) from staging.stg_ledger").fetchone()[0])
+    h.balance = float(one(con, "select coalesce(sum(amount_usd), 0) from staging.stg_ledger")[0])
     if h.spend_per_day:
         h.runway_days = h.balance / h.spend_per_day
     h.waiting = [
         (int(i), float(w))
         for i, w in con.execute(
-            "select proposal_id, wait_hours from marts.fct_listings where not wait_ended and wait_hours > ? order by proposal_id", [WAIT_HOURS]
+            "select proposal_id, wait_hours from marts.fct_listings where not wait_ended and wait_hours > ? order by proposal_id",
+            [WAIT_HOURS],
         ).fetchall()
     ]
-    if con.execute("select count(*) from information_schema.tables where table_schema = 'monitoring' and table_name = 'schema_drift'").fetchone()[0]:
-        h.drift = int(con.execute("select count(*) from monitoring.schema_drift").fetchone()[0])
+    if one(con, "select count(*) from information_schema.tables where table_schema = 'monitoring' and table_name = 'schema_drift'")[0]:
+        h.drift = int(one(con, "select count(*) from monitoring.schema_drift")[0])
     return h
 
 
@@ -171,6 +176,8 @@ def notify(h: Health, topic: str | None = None) -> bool:
     topic = topic or os.environ.get("MURMEL_NTFY_TOPIC")
     if not topic or not h.alerts:
         return False
-    req = urllib.request.Request(f"https://ntfy.sh/{topic}", data="\n".join(h.alerts).encode(), headers={"Title": "Murmel health"}, method="POST")
+    req = urllib.request.Request(
+        f"https://ntfy.sh/{topic}", data="\n".join(h.alerts).encode(), headers={"Title": "Murmel health"}, method="POST"
+    )
     with urllib.request.urlopen(req, timeout=10):
         return True

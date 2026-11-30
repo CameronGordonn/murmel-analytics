@@ -18,6 +18,11 @@ jobs:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.0  # setup-uv has no moving major tag
       - run: uv sync --frozen
+      - name: Lint, formatting and types
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+          uv run mypy
       - name: Tests (extractor and privacy, statistics, dbt end to end on synthetic snapshots)
         run: uv run pytest
       - name: Build a warehouse from synthetic snapshots and generate the dbt docs

@@ -43,8 +43,17 @@ def test_too_little_history_says_nothing():
 
 
 def test_note_alerts_and_notes():
-    h = Health(last_day="2026-11-28", snapshot_at=datetime(2026, 11, 29, 4, 17), snapshot_age_h=60,
-               drops=[Drop("posts_sent", "posts", 3, "2026-11-28", 2, 10, 0.005)], waiting=[(11, 50.0)], balance=1.0, spend_per_day=0.1, runway_days=10, drift=2)
+    h = Health(
+        last_day="2026-11-28",
+        snapshot_at=datetime(2026, 11, 29, 4, 17),
+        snapshot_age_h=60,
+        drops=[Drop("posts_sent", "posts", 3, "2026-11-28", 2, 10, 0.005)],
+        waiting=[(11, 50.0)],
+        balance=1.0,
+        spend_per_day=0.1,
+        runway_days=10,
+        drift=2,
+    )
     assert h.status == "ALERT"
     text = note_text(h)
     assert "posts: 2 over the last 3 days" in text and "60 hours old" in text and "about 10 days" in text

@@ -91,17 +91,31 @@ def main(argv: list[str] | None = None) -> int:
     from .extract import extract
 
     p = argparse.ArgumentParser(prog="murmel-analytics", description=__doc__)
-    p.add_argument("command", choices=["refresh", "extract", "transform", "funnel", "launch", "schema", "health", "docs", "export-public"],
-                   help="refresh = extract then transform; funnel = post-to-sale rates; launch = the pre-registered launch report;"
-                   " schema = how auto_ai's data differs from the expected shape; health = the health note;"
-                   " docs = generate the dbt docs site (lineage graph) into transform/target;"
-                   " export-public = aggregate-only JSON for the public page (--out)")
-    p.add_argument("--backups", type=Path, default=default_backups(), help="folder of world-*.db snapshots (default: $MURMEL_BACKUPS or ~/hamlet-backups)")
-    p.add_argument("--warehouse", type=Path, default=default_warehouse(), help="DuckDB file (default: $MURMEL_WAREHOUSE or ./warehouse/murmel.duckdb)")
+    p.add_argument(
+        "command",
+        choices=["refresh", "extract", "transform", "funnel", "launch", "schema", "health", "docs", "export-public"],
+        help="refresh = extract then transform; funnel = post-to-sale rates; launch = the pre-registered launch report;"
+        " schema = how auto_ai's data differs from the expected shape; health = the health note;"
+        " docs = generate the dbt docs site (lineage graph) into transform/target;"
+        " export-public = aggregate-only JSON for the public page (--out)",
+    )
+    p.add_argument(
+        "--backups",
+        type=Path,
+        default=default_backups(),
+        help="folder of world-*.db snapshots (default: $MURMEL_BACKUPS or ~/hamlet-backups)",
+    )
+    p.add_argument(
+        "--warehouse", type=Path, default=default_warehouse(), help="DuckDB file (default: $MURMEL_WAREHOUSE or ./warehouse/murmel.duckdb)"
+    )
     p.add_argument("--day", type=date.fromisoformat, help="launch: day 0, the Pacific day of the first launch post (YYYY-MM-DD)")
     p.add_argument("--accept", action="store_true", help="schema: take the current shape as the expected one (rewrites the seed)")
-    p.add_argument("--out", type=Path, default=ROOT / "warehouse" / "public", help="export-public: folder to write (default: warehouse/public)")
-    p.add_argument("--since", type=date.fromisoformat, help="funnel: first day to include (default: when the keeper's visits stopped counting)")
+    p.add_argument(
+        "--out", type=Path, default=ROOT / "warehouse" / "public", help="export-public: folder to write (default: warehouse/public)"
+    )
+    p.add_argument(
+        "--since", type=date.fromisoformat, help="funnel: first day to include (default: when the keeper's visits stopped counting)"
+    )
     a = p.parse_args(argv)
 
     if a.command in ("funnel", "launch"):
@@ -123,7 +137,9 @@ def main(argv: list[str] | None = None) -> int:
         return health_note(a.warehouse, save=False)
     if a.command == "docs":
         ok = transform(a.warehouse, "docs generate")
-        print(f"docs: {'wrote ' + str(TRANSFORM / 'target' / 'index.html') + '; open it, or: uv run dbt docs serve --project-dir transform --profiles-dir transform' if ok else 'FAILED'}")
+        print(
+            f"docs: {'wrote ' + str(TRANSFORM / 'target' / 'index.html') + '; open it, or: uv run dbt docs serve --project-dir transform --profiles-dir transform' if ok else 'FAILED'}"
+        )
         return 0 if ok else 1
 
     if a.command in ("refresh", "extract"):

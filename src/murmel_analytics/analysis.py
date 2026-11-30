@@ -7,7 +7,6 @@ load data with the `load_*` helpers and call these.
 from __future__ import annotations
 
 import math
-
 from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
@@ -15,6 +14,8 @@ from pathlib import Path
 
 import duckdb
 import numpy as np
+
+from .sql import one
 
 DAYS_PER_MONTH = 365.25 / 12
 
@@ -51,13 +52,13 @@ def load_hourly_spend(con: duckdb.DuckDBPyConnection, since: datetime | None = N
     ).fetchall()
     if not rows:
         return np.array([], dtype=int), np.array([], dtype=float)
-    hod, usd = zip(*rows)
+    hod, usd = zip(*rows, strict=True)
     return np.array(hod, dtype=int), np.array(usd, dtype=float)
 
 
 def load_wallet(con: duckdb.DuckDBPyConnection) -> float:
     """The wallet balance in the newest snapshot."""
-    return float(con.execute("select coalesce(sum(amount_usd), 0) from staging.stg_ledger").fetchone()[0])
+    return float(one(con, "select coalesce(sum(amount_usd), 0) from staging.stg_ledger")[0])
 
 
 # ---------- runway ----------
@@ -85,7 +86,7 @@ class RunwaySim:
         samples are never nan themselves, so a nan quantile can only mean "beyond the horizon": inf."""
         with np.errstate(invalid="ignore"):
             values = np.quantile(self.days_to_floor, qs)
-        return {q: (math.inf if np.isnan(v) else float(v)) for q, v in zip(qs, values)}
+        return {q: (math.inf if np.isnan(v) else float(v)) for q, v in zip(qs, values, strict=True)}
 
     def p_floor_within(self, days: float) -> float:
         return float(np.mean(self.days_to_floor <= days))
@@ -114,7 +115,7 @@ def simulate_runway(
     for g in groups:
         daily += rng.choice(g, size=(n_sims, horizon_days))
     if pace_sd > 0:
-        daily *= np.exp(rng.normal(-pace_sd**2 / 2, pace_sd, size=(n_sims, 1)))
+        daily *= np.exp(rng.normal(-(pace_sd**2) / 2, pace_sd, size=(n_sims, 1)))
     spent = np.cumsum(daily - income_per_day, axis=1)
     paths = balance - spent
     hit = paths < floor

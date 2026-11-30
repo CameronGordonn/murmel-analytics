@@ -209,12 +209,23 @@ def verdict(rep: LaunchReport, plan: LaunchPlan = PLAN) -> str:
     elif rep.p_lasting <= 1 - plan.certainty:
         v = "a spike that faded" if reach else "didn't land"
     else:
-        v = "reached people; too few visits to tell whether it lasted" if reach else "didn't land; too few visits to tell whether anything lasted"
+        v = (
+            "reached people; too few visits to tell whether it lasted"
+            if reach
+            else "didn't land; too few visits to tell whether anything lasted"
+        )
     return v + (", thin baseline" if rep.thin_baseline else "")
 
 
 def lasting_power(
-    baseline_mean: float, baseline_days: int, phi: float, true_ratio: float, plan: LaunchPlan = PLAN, n_sims: int = 400, n_draws: int = 4000, seed: int = 0
+    baseline_mean: float,
+    baseline_days: int,
+    phi: float,
+    true_ratio: float,
+    plan: LaunchPlan = PLAN,
+    n_sims: int = 400,
+    n_draws: int = 4000,
+    seed: int = 0,
 ) -> float:
     """How often the lasting bar would be met if the launch truly multiplied daily visits by `true_ratio`.
     Simulates a baseline and a lasting window from negative-binomial days, then runs the same posterior test."""
@@ -260,10 +271,14 @@ def report_text(rep: LaunchReport, plan: LaunchPlan = PLAN) -> str:
             + (f" Sales in 28 days: {rep.sales_28d}." if rep.sales_28d is not None else "")
         )
     if rep.posts_per_day_spike is not None and rep.posts_per_day_baseline is not None:
-        out.append(f"Murmel's own posts: {rep.posts_per_day_spike:.1f}/day in the spike window vs {rep.posts_per_day_baseline:.1f}/day before.")
+        out.append(
+            f"Murmel's own posts: {rep.posts_per_day_spike:.1f}/day in the spike window vs {rep.posts_per_day_baseline:.1f}/day before."
+        )
     if rep.followers_gained is not None:
         out.append(f"Followers gained day -1 to +{plan.followers_lag}: {rep.followers_gained}.")
     if rep.spend_per_day_spike is not None and rep.spend_per_day_baseline is not None:
-        out.append(f"Guardrail, model spend: ${rep.spend_per_day_spike:.3f}/day in the spike window vs ${rep.spend_per_day_baseline:.3f}/day before.")
+        out.append(
+            f"Guardrail, model spend: ${rep.spend_per_day_spike:.3f}/day in the spike window vs ${rep.spend_per_day_baseline:.3f}/day before."
+        )
     out.append(f"Verdict: {rep.verdict}.")
     return "\n".join(out)

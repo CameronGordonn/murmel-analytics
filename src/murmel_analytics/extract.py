@@ -19,19 +19,34 @@ import json
 import re
 import sqlite3
 from dataclasses import dataclass
-from datetime import datetime, timezone
-from zoneinfo import ZoneInfo
+from datetime import UTC, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import duckdb
 
 from . import schema
+from .sql import one
 
 PACIFIC = ZoneInfo("America/Los_Angeles")  # the island's time zone; the warehouse's days are Pacific days
 SNAPSHOT_RE = re.compile(r"^world-(\d{4}-\d{2}-\d{2})_(\d{2})-(\d{2})-(\d{2})\.db$")
 
 # The only keys kept from events.data. Anything else (e.g. a visitor's name on an offering) is dropped.
-EVENT_DATA_KEYS = ("mode", "model", "locationId", "minutes", "artifactId", "kind", "photograph", "exhibit", "reflection", "tool", "why", "trigger", "done")
+EVENT_DATA_KEYS = (
+    "mode",
+    "model",
+    "locationId",
+    "minutes",
+    "artifactId",
+    "kind",
+    "photograph",
+    "exhibit",
+    "reflection",
+    "tool",
+    "why",
+    "trigger",
+    "done",
+)
 
 # data.tool (auto_ai #70) is a tool's identifier. Anything that isn't shaped like one is dropped.
 TOOL_RE = re.compile(r"^[a-z][a-z_]{0,39}$")
@@ -65,6 +80,7 @@ def parse_reflection_why(why: object) -> tuple:
     if m:
         return (m.group(1), *(int(g) for g in m.groups()[1:]))
     return (why if why in REFLECT_TIERS else None,) + (None,) * 6
+
 
 # A post's link and status are labels from auto_ai gateway/social (LINK_TARGETS, and the states a post moves
 # through). Anything else becomes 'other', so a changed or unexpected value can never carry text through.
@@ -116,7 +132,7 @@ def snapshot_time(path: Path) -> datetime | None:
     if not m:
         return None
     day, hh, mm, ss = m.groups()
-    utc = datetime.fromisoformat(f"{day}T{hh}:{mm}:{ss}").replace(tzinfo=timezone.utc)
+    utc = datetime.fromisoformat(f"{day}T{hh}:{mm}:{ss}").replace(tzinfo=UTC)
     return utc.astimezone(PACIFIC).replace(tzinfo=None)
 
 
@@ -189,7 +205,7 @@ def _cols(src: sqlite3.Connection, table: str) -> set[str]:
 
 
 def _max_id(wh: duckdb.DuckDBPyConnection, table: str) -> int:
-    return wh.execute(f"SELECT COALESCE(MAX(id), 0) FROM raw.{table}").fetchone()[0]
+    return one(wh, f"SELECT COALESCE(MAX(id), 0) FROM raw.{table}")[0]
 
 
 def _ledger_rows(src: sqlite3.Connection, after: int) -> list[tuple]:
@@ -201,7 +217,9 @@ def _ledger_rows(src: sqlite3.Connection, after: int) -> list[tuple]:
                 d = json.loads(r["detail"])
             except (TypeError, ValueError):
                 d = {}
-        out.append((r["id"], r["at"], r["kind"], r["amount"], d.get("model"), d.get("mode"), d.get("in"), d.get("out"), d.get("cr"), d.get("cw")))
+        out.append(
+            (r["id"], r["at"], r["kind"], r["amount"], d.get("model"), d.get("mode"), d.get("in"), d.get("out"), d.get("cr"), d.get("cw"))
+        )
     return out
 
 
@@ -214,21 +232,31 @@ def _event_rows(src: sqlite3.Connection, after: int) -> list[tuple]:
             raw = {}
         d = {k: raw.get(k) for k in EVENT_DATA_KEYS} if isinstance(raw, dict) else {}
         action = classify_action(r["text"]) if r["type"] == "action" and r["actor"] == "agent" else None
-        tool = d["tool"] if isinstance(d.get("tool"), str) and TOOL_RE.match(d["tool"]) else None
+        raw_tool = d.get("tool")
+        tool = raw_tool if isinstance(raw_tool, str) and TOOL_RE.match(raw_tool) else None
         artifact_id = d["artifactId"] if isinstance(d.get("artifactId"), int) else None
         minutes = d["minutes"] if isinstance(d.get("minutes"), (int, float)) else None
-        out.append((
-            r["id"], r["at"], r["type"], r["actor"], action,
-            d.get("mode") if isinstance(d.get("mode"), str) else None,
-            d.get("model") if isinstance(d.get("model"), str) else None,
-            d.get("locationId") if isinstance(d.get("locationId"), str) else None,
-            minutes, artifact_id,
-            d.get("kind") if isinstance(d.get("kind"), str) else None,
-            bool(d.get("photograph")), bool(d.get("exhibit")), bool(d.get("reflection")),
-            tool,
-            *(parse_reflection_why(d.get("why")) if d.get("reflection") else (None,) * 7),
-            *(parse_reflection_trigger(d.get("trigger"), d.get("done")) if d.get("reflection") else (None, None)),
-        ))
+        out.append(
+            (
+                r["id"],
+                r["at"],
+                r["type"],
+                r["actor"],
+                action,
+                d.get("mode") if isinstance(d.get("mode"), str) else None,
+                d.get("model") if isinstance(d.get("model"), str) else None,
+                d.get("locationId") if isinstance(d.get("locationId"), str) else None,
+                minutes,
+                artifact_id,
+                d.get("kind") if isinstance(d.get("kind"), str) else None,
+                bool(d.get("photograph")),
+                bool(d.get("exhibit")),
+                bool(d.get("reflection")),
+                tool,
+                *(parse_reflection_why(d.get("why")) if d.get("reflection") else (None,) * 7),
+                *(parse_reflection_trigger(d.get("trigger"), d.get("done")) if d.get("reflection") else (None, None)),
+            )
+        )
     return out
 
 
@@ -270,7 +298,14 @@ def load_snapshot(wh: duckdb.DuckDBPyConnection, path: Path, taken: datetime) ->
             rows["proposals"] = _replace(wh, "proposals", props)
             rows["proposal_versions"] = _append(wh, "proposal_versions", [(taken, p[0], p[5], p[4], p[7], p[8], p[9]) for p in props])
         if _has_table(src, "store_sales"):
-            rows["store_sales"] = _replace(wh, "store_sales", [(r[0], r[1], r[2], r[3], bool(r[4])) for r in src.execute("SELECT id, at, product_id, net_usd, reversed FROM store_sales")])
+            rows["store_sales"] = _replace(
+                wh,
+                "store_sales",
+                [
+                    (r[0], r[1], r[2], r[3], bool(r[4]))
+                    for r in src.execute("SELECT id, at, product_id, net_usd, reversed FROM store_sales")
+                ],
+            )
         if _has_table(src, "social_posts"):
             cols = _cols(src, "social_posts")
             reply = "mention_id IS NOT NULL" if "mention_id" in cols else "0"
@@ -281,13 +316,25 @@ def load_snapshot(wh: duckdb.DuckDBPyConnection, path: Path, taken: datetime) ->
                 wh,
                 "social_posts",
                 [
-                    (r[0], r[1], r[2], r[3], r[4], bool(r[5]), post_label(r[6], POST_LINKS, empty="none"), post_label(r[7], POST_STATUSES), bool(r[8]))
+                    (
+                        r[0],
+                        r[1],
+                        r[2],
+                        r[3],
+                        r[4],
+                        bool(r[5]),
+                        post_label(r[6], POST_LINKS, empty="none"),
+                        post_label(r[7], POST_STATUSES),
+                        bool(r[8]),
+                    )
                     for r in src.execute(f"SELECT id, at, platform, kind, artifact_id, {reply}, {link}, {status}, {asks} FROM social_posts")
                 ],
             )
 
         rows["memory_snapshots"] = _append(
-            wh, "memory_snapshots", [(taken, *tuple(r)) for r in src.execute("SELECT id, at, kind, importance, last_accessed FROM memories")]
+            wh,
+            "memory_snapshots",
+            [(taken, *tuple(r)) for r in src.execute("SELECT id, at, kind, importance, last_accessed FROM memories")],
         )
         followers = []
         for r in src.execute("SELECT key, value FROM kv WHERE key LIKE 'social_followers_%'"):
@@ -316,7 +363,7 @@ def extract(backups: Path, warehouse: Path) -> list[LoadResult]:
         wh.execute(DDL)
         wh.execute(schema.DDL)
         done = {r[0] for r in wh.execute("SELECT file FROM raw._loads").fetchall()}
-        latest_done = wh.execute("SELECT MAX(snapshot_at) FROM raw._loads").fetchone()[0]
+        latest_done = one(wh, "SELECT MAX(snapshot_at) FROM raw._loads")[0]
         results = []
         for taken, path in snapshots(backups):
             # Mutable tables take the newest state, so never apply an older snapshot after a newer one.

@@ -6,16 +6,16 @@ import numpy as np
 import pytest
 
 from murmel_analytics.analysis import (
-    cache_prefix_cost,
-    reflections_with_floor,
+    RunwaySim,
     alternation_runs,
-    log_pace_sd,
     by_hour_of_day,
+    cache_prefix_cost,
+    log_pace_sd,
     net_of_fees,
+    reflections_with_floor,
     sales_to_break_even,
     shannon_entropy,
     simulate_runway,
-    RunwaySim,
 )
 
 
@@ -94,7 +94,9 @@ def test_pace_uncertainty_widens_the_bands_but_keeps_the_mean():
 
 
 def test_cache_cost_warm_cold_and_unmarked():
-    always5 = lambda i, prev, nxt: (5, True)
+    def always5(i, prev, nxt):
+        return (5, True)
+
     # Three calls a minute apart: one write, then two reads.
     assert cache_prefix_cost([0, 1, 2], always5) == pytest.approx(1.25 + 0.1 + 0.1)
     # A gap longer than the TTL pays a second write.

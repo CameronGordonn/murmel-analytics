@@ -85,8 +85,13 @@ def test_thin_baseline_is_labelled():
 
 def test_followers_and_spend_guardrail():
     n = 15 + 28
-    rows = frame([1] * 15, [30] * 7 + [3] * 21, followers=np.arange(n, dtype=float), spent_usd=np.r_[np.full(15, 0.2), np.full(28, 0.5)],
-                 posts_sent=np.r_[np.full(15, 3.0), np.zeros(28)])
+    rows = frame(
+        [1] * 15,
+        [30] * 7 + [3] * 21,
+        followers=np.arange(n, dtype=float),
+        spent_usd=np.r_[np.full(15, 0.2), np.full(28, 0.5)],
+        posts_sent=np.r_[np.full(15, 3.0), np.zeros(28)],
+    )
     rep = launch_report(rows, D0)
     assert rep.posts_per_day_baseline == 3 and rep.posts_per_day_spike == 0
     assert "own posts: 0.0/day" in report_text(rep)

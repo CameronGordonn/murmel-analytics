@@ -39,7 +39,9 @@ def test_p_greater():
 
 
 def test_funnel_skips_stages_without_a_base_and_says_how_much_more_is_needed():
-    stages = {s.name: s for s in funnel({"posts_to_island": 24, "arrivals_from_posts": 1, "visits": 30, "studio_opens": 2, "work_opens": 0})}
+    stages = {
+        s.name: s for s in funnel({"posts_to_island": 24, "arrivals_from_posts": 1, "visits": 30, "studio_opens": 2, "work_opens": 0})
+    }
     assert "buy clicks per work open" not in stages  # no work opens, nothing to learn
     assert stages["arrivals per island post"].rate.events == 1
     assert stages["arrivals per island post"].exposure_to_halve is None
