@@ -6,6 +6,8 @@ load data with the `load_*` helpers and call these.
 
 from __future__ import annotations
 
+import math
+
 from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
@@ -77,7 +79,13 @@ class RunwaySim:
     daily_spend: np.ndarray  # (n_sims, horizon_days)
 
     def quantiles(self, qs=(0.05, 0.25, 0.5, 0.75, 0.95)) -> dict[float, float]:
-        return {q: float(np.quantile(self.days_to_floor, q)) for q in qs}
+        """Quantiles of days to the floor; inf where that share of futures never reaches it within the horizon.
+
+        Linear interpolation between two infinite samples is inf - inf = nan (with a RuntimeWarning). The
+        samples are never nan themselves, so a nan quantile can only mean "beyond the horizon": inf."""
+        with np.errstate(invalid="ignore"):
+            values = np.quantile(self.days_to_floor, qs)
+        return {q: (math.inf if np.isnan(v) else float(v)) for q, v in zip(qs, values)}
 
     def p_floor_within(self, days: float) -> float:
         return float(np.mean(self.days_to_floor <= days))
