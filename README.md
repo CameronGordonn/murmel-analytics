@@ -31,7 +31,16 @@ uv run murmel-analytics funnel       # post-to-sale rates with 90% ranges (--sin
 uv run murmel-analytics launch --day YYYY-MM-DD   # the pre-registered launch report (docs/launch-plan.md)
 uv run murmel-analytics health       # the latest health note
 uv run murmel-analytics docs         # dbt docs with the lineage graph, in transform/target/index.html
+uv run murmel-analytics export-public   # aggregate-only JSON for the public page, in warehouse/public/
 ```
+
+## The public page
+
+"Murmel by the numbers" (a Claude artifact, private until shared) is drawn from `export-public`'s files: daily
+counts, the funnel's ranges, the runway forecast, the launch plan's power check, approval waits, listings and
+the health check replayed on the past. `public.py` is a second privacy boundary after the extractor: every
+exported value must be a number, a boolean, an ISO date or a fixed label, or nothing is written. Each file carries
+`public.py`'s own source in its `meta`, so the page shows how each number was made.
 
 ## Running by itself
 
