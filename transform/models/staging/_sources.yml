@@ -13,3 +13,4 @@ sources:
       - name: memory_snapshots
       - name: follower_snapshots
       - name: _loads
+      - name: _schema_seen

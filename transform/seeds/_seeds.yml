@@ -13,3 +13,14 @@ seeds:
           - accepted_values:
               arguments:
                 values: [food, rest, moving, looking, handling, making, people, shop, self, abilities]
+  - name: expected_schema
+    description: >
+      The shape of auto_ai's data this repo expects: tables, columns, event types, event data keys, ledger kinds,
+      metric families and kv keys, as names only. `monitoring.schema_drift` compares each refresh with it.
+      Rewrite it with `murmel-analytics schema --accept` once a change is handled.
+    columns:
+      - name: category
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [table, column, event_type, event_key, ledger_kind, metric, kv]

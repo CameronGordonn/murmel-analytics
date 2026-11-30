@@ -54,6 +54,24 @@ The extractor is the privacy boundary. No free text is loaded: no visitor chat o
 
 Each snapshot is recorded in `raw._loads` and never loaded twice, and an older snapshot is never applied after a newer one.
 
+## When auto_ai changes shape
+
+auto_ai keeps growing, and the extractor only loads what it knows about. Each snapshot's shape is recorded
+as names only: tables, columns, event types, event data keys, ledger kinds, metric families and kv keys.
+`monitoring.schema_drift` compares it with the seed `expected_schema.csv`, and every refresh ends with what
+changed:
+
+```
+schema: 2 change(s) from expected_schema.csv. Load them in extract.py or accept with `murmel-analytics schema --accept`:
+  + event_key done  (first in world-2026-11-25_12-17-02.db)
+  + event_key trigger  (first in world-2026-11-25_12-17-02.db)
+```
+
+That is what it would have said about reflection `trigger`/`done` (auto_ai #95) on Nov 25, two days before
+they were found by hand. A warn-level dbt test reports the same thing, so a change never stops a refresh.
+Once a change is loaded (or deliberately skipped), `murmel-analytics schema --accept` rewrites the seed, and
+the diff to the seed shows up in review.
+
 ## Notebooks
 
 | Notebook | Question | Method |
@@ -78,6 +96,7 @@ The notebooks only read the warehouse, so their outputs contain aggregates, neve
 - each day's closing balance reconciles exactly with the ledger;
 - every dollar of model spend belongs to exactly one moment;
 - the funnel carries every visit, work open, buy click, sale and sent post exactly once;
+- auto_ai's data has the shape in `expected_schema.csv` (a warning);
 - every tool Murmel uses is in the `tool_activity` seed, a copy of `BY_TOOL` in auto_ai `brain/tally.ts` (a warning, so a new tool doesn't stop a refresh).
 
 ## Where findings go

@@ -17,6 +17,9 @@ models:
     marts:
       +materialized: table
       +schema: marts
+    monitoring:
+      +materialized: view
+      +schema: monitoring
 
 vars:
   # auto_ai #88 (deployed 2026-11-24 17:10 PT): the keeper's own visits stop counting. The first full day:
@@ -28,3 +31,5 @@ flags:
 seeds:
   murmel:
     +schema: staging
+    expected_schema:
+      +column_types: {category: varchar, name: varchar}

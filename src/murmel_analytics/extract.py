@@ -23,6 +23,8 @@ from pathlib import Path
 
 import duckdb
 
+from . import schema
+
 SNAPSHOT_RE = re.compile(r"^world-(\d{4}-\d{2}-\d{2})_(\d{2})-(\d{2})-(\d{2})\.db$")
 
 # The only keys kept from events.data. Anything else (e.g. a visitor's name on an offering) is dropped.
@@ -234,8 +236,10 @@ def load_snapshot(wh: duckdb.DuckDBPyConnection, path: Path, taken: datetime) ->
     rows: dict[str, int] = {}
     try:
         wh.execute("BEGIN")
+        events_after = _max_id(wh, "events")
+        schema.record(wh, path.name, taken, schema.observe(src, events_after))
         rows["ledger"] = _append(wh, "ledger", _ledger_rows(src, _max_id(wh, "ledger")))
-        rows["events"] = _append(wh, "events", _event_rows(src, _max_id(wh, "events")))
+        rows["events"] = _append(wh, "events", _event_rows(src, events_after))
 
         if _has_table(src, "artifacts"):
             slot = "exhibit_slot" if "exhibit_slot" in _cols(src, "artifacts") else "NULL"
@@ -289,6 +293,7 @@ def extract(backups: Path, warehouse: Path) -> list[LoadResult]:
     wh = duckdb.connect(str(warehouse))
     try:
         wh.execute(DDL)
+        wh.execute(schema.DDL)
         done = {r[0] for r in wh.execute("SELECT file FROM raw._loads").fetchall()}
         latest_done = wh.execute("SELECT MAX(snapshot_at) FROM raw._loads").fetchone()[0]
         results = []
