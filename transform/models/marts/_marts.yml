@@ -37,6 +37,15 @@ models:
     columns:
       - name: day
         data_tests: [unique, not_null]
+  - name: fct_listings
+    description: >
+      One row per release proposal: the wait for the keeper's decision (censored while pending), first and current
+      price, and for shop listings the days on sale until the first sale or the newest snapshot (censored if unsold).
+    columns:
+      - name: proposal_id
+        data_tests: [unique, not_null]
+      - name: wait_hours
+        data_tests: [not_null]
   - name: fct_reflection_stretches
     description: >
       One row per tiered reflection, with the brain's tally counts and, once tools were recorded (auto_ai #70),

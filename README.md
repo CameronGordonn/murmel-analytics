@@ -14,10 +14,11 @@ raw.*        DuckDB (warehouse/murmel.duckdb, git-ignored)
         │  dbt
         ▼
 staging.*    typed, Pacific-time, renamed
-marts.*      fct_daily · fct_model_calls · fct_moments · fct_action_transitions · fct_reflection_stretches · fct_funnel_daily
-        │  analysis.py · rates.py · launch.py (tested) + notebooks/
+history.*    scd_proposals · scd_artifacts (every version, rebuilt from all snapshots)
+marts.*      fct_daily · fct_model_calls · fct_moments · fct_action_transitions · fct_reflection_stretches · fct_funnel_daily · fct_listings
+        │  analysis.py · rates.py · launch.py · survival.py (tested) + notebooks/
         ▼
-runway forecast · break-even · where the money goes · behaviour · post-to-sale funnel · launch plan
+runway forecast · break-even · where the money goes · behaviour · post-to-sale funnel · launch plan · waits and time to first sale
 ```
 
 ## Run it
@@ -50,9 +51,22 @@ The extractor is the privacy boundary. No free text is loaded: no visitor chat o
 |---|---|
 | `ledger`, `events` | append-only: rows with an id above the highest loaded |
 | `artifacts`, `metrics`, `proposals`, `store_sales`, `social_posts` | replaced by the newest snapshot's state (a post's `link`, `status` and `asks` are allowlisted labels; its text is never loaded) |
-| `memory_snapshots`, `follower_snapshots` | appended per snapshot: a history of how they change |
+| `memory_snapshots`, `follower_snapshots`, `proposal_versions`, `artifact_versions` | appended per snapshot: a history of how they change |
 
 Each snapshot is recorded in `raw._loads` and never loaded twice, and an older snapshot is never applied after a newer one.
+Snapshot file names are UTC (auto_ai `deploy/backup.mjs`); `snapshot_at` is converted to Pacific time like every other timestamp.
+
+### Keeping history
+
+A proposal's status and price, and a work's status, are overwritten in the live database. Each snapshot's
+copy is kept in `raw.*_versions`, and `history.scd_proposals` / `history.scd_artifacts` collapse them into
+versions with `valid_from`/`valid_to` (a type-2 slowly changing dimension). A change is known only to lie
+between two snapshots, so each version also carries `changed_after`, the last snapshot that still showed
+the old one.
+
+Why not dbt's `snapshot`: it only records changes from the day it's switched on, and its tables live in the
+warehouse, which is git-ignored and rebuilt from the backups at will. Building history from the backups
+themselves means the whole past is there, and a rebuild never loses it.
 
 ## When auto_ai changes shape
 
@@ -80,6 +94,7 @@ the diff to the seed shows up in review.
 | `02_moments_and_behaviour.ipynb` | Where does the money go, and how varied are Murmel's days? | Spend attributed to each paid call's outcome (`fct_moments`); daily entropy of doings; back-and-forth detection; next-action probabilities |
 | `03_cache_and_reflection.ipynb` | Would a different prompt-cache policy save money, do reflections follow activity, and how often does the cheap reflection tier run? | Replays real call times under each caching policy (`cache_prefix_cost`); before/after check of auto_ai #69; reflection stretches from `data.why` counts, with a minimum-actions floor (`reflections_with_floor`); which tier rule each stretch hit, from tool names (`fct_reflection_stretches`) |
 | `04_funnel_and_launch.ipynb` | Where does the path from a post to a sale leak, and what can the launch post's analysis detect? | Gamma-Poisson posteriors per funnel stage (`rates.py`: zero events give the rule-of-three bound, not 0%); traffic needed to rule a rate out; simulated power of the pre-registered launch test; a dry run of the launch report |
+| `05_history_and_time_to_sale.ipynb` | How long do proposals wait for the keeper, how long does a work take to be released, and what does "no sales yet" rule out? | Kaplan-Meier with pending proposals right-censored (`survival.py`); interval bounds from snapshot history; time to first sale as censored listing-days with a rate bound |
 
 The launch post is analysed against a plan written before it went out: [`docs/launch-plan.md`](docs/launch-plan.md).
 The windows, bars and model are fixed in `launch.LaunchPlan`, and tested on simulated launches that lasted,
@@ -96,6 +111,7 @@ The notebooks only read the warehouse, so their outputs contain aggregates, neve
 - each day's closing balance reconciles exactly with the ledger;
 - every dollar of model spend belongs to exactly one moment;
 - the funnel carries every visit, work open, buy click, sale and sent post exactly once;
+- each proposal's and work's history ends at its state in the newest snapshot, with one current version;
 - auto_ai's data has the shape in `expected_schema.csv` (a warning);
 - every tool Murmel uses is in the `tool_activity` seed, a copy of `BY_TOOL` in auto_ai `brain/tally.ts` (a warning, so a new tool doesn't stop a refresh).
 

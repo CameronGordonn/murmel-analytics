@@ -1,0 +1,15 @@
+version: 2
+
+models:
+  - name: scd_proposals
+    description: >
+      Each proposal's versions (status, price, pay-what-you-want) over time, from every backup snapshot. A version
+      changed somewhere between `changed_after` (last snapshot with the old one) and `valid_from`.
+    columns:
+      - name: valid_from
+        data_tests: [not_null]
+  - name: scd_artifacts
+    description: Each work's status and exhibit slot over time, from every backup snapshot.
+    columns:
+      - name: valid_from
+        data_tests: [not_null]

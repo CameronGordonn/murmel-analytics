@@ -9,7 +9,8 @@ Snapshots are processed oldest first and each is recorded in `raw._loads`, so a 
 picks up new files:
 - append-only tables (ledger, events) load rows with an id above the highest already loaded;
 - small mutable tables (artifacts, metrics, ...) are replaced by the newest snapshot's state;
-- memories and follower counts are appended per snapshot, as a history of how they change.
+- memories and follower counts are appended per snapshot, as a history of how they change, and so are
+  proposals' and artifacts' states (`raw.proposal_versions`, `raw.artifact_versions`).
 """
 
 from __future__ import annotations
@@ -160,6 +161,15 @@ ALTER TABLE raw.events ADD COLUMN IF NOT EXISTS reflect_done BIGINT;
 ALTER TABLE raw.social_posts ADD COLUMN IF NOT EXISTS link VARCHAR;
 ALTER TABLE raw.social_posts ADD COLUMN IF NOT EXISTS status VARCHAR;
 ALTER TABLE raw.social_posts ADD COLUMN IF NOT EXISTS asks BOOLEAN;
+ALTER TABLE raw.proposals ADD COLUMN IF NOT EXISTS kind VARCHAR;
+ALTER TABLE raw.proposals ADD COLUMN IF NOT EXISTS pwyw BOOLEAN;
+ALTER TABLE raw.proposals ADD COLUMN IF NOT EXISTS decided_at_ms BIGINT;
+ALTER TABLE raw.proposals ADD COLUMN IF NOT EXISTS repriced_at_ms BIGINT;
+ALTER TABLE raw.proposals ADD COLUMN IF NOT EXISTS external_id VARCHAR;
+-- History: the mutable tables above keep only the newest state, so each snapshot's state is also kept here.
+CREATE TABLE IF NOT EXISTS raw.proposal_versions (snapshot_at TIMESTAMP, id BIGINT, status VARCHAR, price_usd DOUBLE, pwyw BOOLEAN,
+  decided_at_ms BIGINT, repriced_at_ms BIGINT);
+CREATE TABLE IF NOT EXISTS raw.artifact_versions (snapshot_at TIMESTAMP, id BIGINT, status VARCHAR, exhibit_slot BIGINT);
 """
 
 
@@ -247,11 +257,18 @@ def load_snapshot(wh: duckdb.DuckDBPyConnection, path: Path, taken: datetime) ->
 
         if _has_table(src, "artifacts"):
             slot = "exhibit_slot" if "exhibit_slot" in _cols(src, "artifacts") else "NULL"
-            rows["artifacts"] = _replace(wh, "artifacts", [tuple(r) for r in src.execute(f"SELECT id, at, kind, status, {slot} FROM artifacts")])
+            arts = [tuple(r) for r in src.execute(f"SELECT id, at, kind, status, {slot} FROM artifacts")]
+            rows["artifacts"] = _replace(wh, "artifacts", arts)
+            rows["artifact_versions"] = _append(wh, "artifact_versions", [(taken, a[0], a[3], a[4]) for a in arts])
         if _has_table(src, "metrics"):
             rows["metrics"] = _replace(wh, "metrics", [tuple(r) for r in src.execute("SELECT day, key, n FROM metrics")])
         if _has_table(src, "proposals"):
-            rows["proposals"] = _replace(wh, "proposals", [tuple(r) for r in src.execute("SELECT id, at, artifact_id, channel, price_usd, status FROM proposals")])
+            cols = _cols(src, "proposals")
+            opt = ", ".join(c if c in cols else "NULL" for c in ("kind", "pwyw", "decided_at", "repriced_at", "external_id"))
+            props = [tuple(r) for r in src.execute(f"SELECT id, at, artifact_id, channel, price_usd, status, {opt} FROM proposals")]
+            props = [(*p[:7], None if p[7] is None else bool(p[7]), *p[8:]) for p in props]
+            rows["proposals"] = _replace(wh, "proposals", props)
+            rows["proposal_versions"] = _append(wh, "proposal_versions", [(taken, p[0], p[5], p[4], p[7], p[8], p[9]) for p in props])
         if _has_table(src, "store_sales"):
             rows["store_sales"] = _replace(wh, "store_sales", [(r[0], r[1], r[2], r[3], bool(r[4])) for r in src.execute("SELECT id, at, product_id, net_usd, reversed FROM store_sales")])
         if _has_table(src, "social_posts"):

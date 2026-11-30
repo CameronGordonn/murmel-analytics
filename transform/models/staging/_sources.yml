@@ -12,5 +12,8 @@ sources:
       - name: store_sales
       - name: memory_snapshots
       - name: follower_snapshots
+      - name: proposals
+      - name: proposal_versions
+      - name: artifact_versions
       - name: _loads
       - name: _schema_seen

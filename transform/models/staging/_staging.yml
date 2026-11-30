@@ -54,3 +54,7 @@ models:
   - name: stg_follower_snapshots
   - name: stg_memory_snapshots
     description: Each memory's importance and last use, as seen in every snapshot.
+  - name: stg_proposals
+    columns:
+      - name: proposal_id
+        data_tests: [unique, not_null]

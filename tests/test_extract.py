@@ -192,3 +192,48 @@ def test_snapshot_names_are_utc_and_become_pacific():
     assert snapshot_time(Path("world-2026-11-26_02-55-59.db")).isoformat() == "2026-11-25T18:55:59"
     assert snapshot_time(Path("world-2026-07-01_11-17-00.db")).isoformat() == "2026-07-01T04:17:00"  # summer, UTC-7
     assert snapshot_time(Path("notes.db")) is None
+
+
+PROPOSALS = """CREATE TABLE proposals (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, artifact_id INTEGER NOT NULL, channel TEXT NOT NULL,
+  title TEXT NOT NULL, description TEXT NOT NULL, price_usd REAL, status TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', url TEXT, decided_at INTEGER,
+  external_id TEXT, kind TEXT NOT NULL DEFAULT 'work', artifact_ids TEXT, pwyw INTEGER NOT NULL DEFAULT 0, repriced_at INTEGER);
+CREATE TABLE store_sales (id TEXT PRIMARY KEY, at INTEGER NOT NULL, product_id TEXT NOT NULL, net_usd REAL NOT NULL, reversed INTEGER NOT NULL DEFAULT 0);"""
+
+
+@pytest.mark.slow
+def test_history_keeps_every_version(tmp_path: Path):
+    backups = tmp_path / "backups"
+    backups.mkdir()
+    # Day 1: proposed, waiting. Day 2: published at $3. Day 3: repriced to $2, and a second listing sells.
+    states = [
+        ("world-2026-11-18_12-17-00.db", [(1, "pending", 3.0, None, None, None)], []),
+        ("world-2026-11-19_12-17-00.db", [(1, "published", 3.0, T0 + 10 * H, "prodA", None), (2, "published", 5.0, T0 + 10 * H, "prodB", None)], []),
+        ("world-2026-11-20_12-17-00.db", [(1, "published", 2.0, T0 + 10 * H, "prodA", T0 + 40 * H), (2, "published", 5.0, T0 + 10 * H, "prodB", None)],
+         [("s1", T0 + 34 * H, "prodB", 4.0, 0)]),
+    ]
+    for name, proposals, sales in states:
+        path = make_snapshot(backups, name)
+        con = sqlite3.connect(path)
+        con.executescript("DROP TABLE IF EXISTS store_sales;" + PROPOSALS)
+        con.executemany(
+            "INSERT INTO proposals (id, at, artifact_id, channel, title, description, price_usd, status, decided_at, external_id, repriced_at)"
+            " VALUES (?, ?, 1, 'shop', 'Tide for Sam Private', 'secret blurb', ?, ?, ?, ?, ?)",
+            [(i, T0, price, status, decided, ext, repriced) for i, status, price, decided, ext, repriced in proposals],
+        )
+        con.executemany("INSERT INTO store_sales VALUES (?, ?, ?, ?, ?)", sales)
+        con.commit()
+        con.close()
+    wh = tmp_path / "wh.duckdb"
+    extract(backups, wh)
+    assert transform(wh)
+    con = duckdb.connect(str(wh), read_only=True)
+    assert con.execute("SELECT status, price_usd, is_current FROM history.scd_proposals WHERE proposal_id = 1 ORDER BY version").fetchall() == [
+        ("pending", 3.0, False), ("published", 3.0, False), ("published", 2.0, True),
+    ]
+    # The price change happened between the 2nd and 3rd snapshots (Pacific times).
+    assert [str(x) for x in con.execute(
+        "SELECT changed_after, valid_from FROM history.scd_proposals WHERE proposal_id = 1 AND version = 3").fetchone()] == ["2026-11-19 04:17:00", "2026-11-20 04:17:00"]
+    rows = con.execute("SELECT proposal_id, wait_hours, first_price_usd, price_usd, price_changes, listed_days, sold FROM marts.fct_listings ORDER BY 1").fetchall()
+    assert rows[0][:5] == (1, 10.0, 3.0, 2.0, 1) and rows[0][6] is False
+    assert rows[1][2] == 5.0 and rows[1][5] == 1.0 and rows[1][6] is True  # listed at T0+10h, sold a day later
+    assert "Sam Private" not in all_text(wh) and "secret blurb" not in all_text(wh)
