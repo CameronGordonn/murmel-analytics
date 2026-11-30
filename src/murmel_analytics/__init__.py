@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import os
+from datetime import date
 import subprocess
 import sys
 from pathlib import Path
@@ -29,14 +30,46 @@ def transform(warehouse: Path, command: str = "build") -> bool:
     return res.returncode == 0
 
 
+def report(a: argparse.Namespace) -> int:
+    import numpy as np
+
+    from .analysis import connect
+    from .launch import PLAN, launch_report, load_daily, report_text
+    from .rates import funnel, funnel_text
+
+    con = connect(a.warehouse)
+    try:
+        rows = load_daily(con)
+    finally:
+        con.close()
+    if a.command == "launch":
+        if not a.day:
+            print("launch: give --day, the Pacific day of the first launch post")
+            return 2
+        print(report_text(launch_report(rows, a.day)))
+        return 0
+    since = a.since or PLAN.baseline_from
+    mask = rows["day"] >= np.datetime64(since)
+    totals = {k: float(v[mask].sum()) for k, v in rows.items() if k != "day"}
+    print(f"Funnel, {since} to {rows['day'].max()} ({int(mask.sum())} complete days); 90% ranges:")
+    print(funnel_text(funnel(totals)))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     from .extract import extract
 
     p = argparse.ArgumentParser(prog="murmel-analytics", description=__doc__)
-    p.add_argument("command", choices=["refresh", "extract", "transform"], help="refresh = extract then transform")
+    p.add_argument("command", choices=["refresh", "extract", "transform", "funnel", "launch"],
+                   help="refresh = extract then transform; funnel = post-to-sale rates; launch = the pre-registered launch report")
     p.add_argument("--backups", type=Path, default=default_backups(), help="folder of world-*.db snapshots (default: $MURMEL_BACKUPS or ~/hamlet-backups)")
     p.add_argument("--warehouse", type=Path, default=default_warehouse(), help="DuckDB file (default: $MURMEL_WAREHOUSE or ./warehouse/murmel.duckdb)")
+    p.add_argument("--day", type=date.fromisoformat, help="launch: day 0, the Pacific day of the first launch post (YYYY-MM-DD)")
+    p.add_argument("--since", type=date.fromisoformat, help="funnel: first day to include (default: when the keeper's visits stopped counting)")
     a = p.parse_args(argv)
+
+    if a.command in ("funnel", "launch"):
+        return report(a)
 
     if a.command in ("refresh", "extract"):
         loaded = extract(a.backups, a.warehouse)

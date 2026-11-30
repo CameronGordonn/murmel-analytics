@@ -14,10 +14,10 @@ raw.*        DuckDB (warehouse/murmel.duckdb, git-ignored)
         │  dbt
         ▼
 staging.*    typed, Pacific-time, renamed
-marts.*      fct_daily · fct_model_calls · fct_moments · fct_action_transitions · fct_reflection_stretches
-        │  analysis.py (tested) + notebooks/
+marts.*      fct_daily · fct_model_calls · fct_moments · fct_action_transitions · fct_reflection_stretches · fct_funnel_daily
+        │  analysis.py · rates.py · launch.py (tested) + notebooks/
         ▼
-runway forecast · break-even · where the money goes · behaviour
+runway forecast · break-even · where the money goes · behaviour · post-to-sale funnel · launch plan
 ```
 
 ## Run it
@@ -25,7 +25,9 @@ runway forecast · break-even · where the money goes · behaviour
 ```bash
 uv sync
 uv run murmel-analytics refresh      # extract new snapshots, then dbt build (models + data tests)
-uv run pytest                        # extractor, privacy and end-to-end tests
+uv run pytest                        # extractor, privacy, statistics and end-to-end tests
+uv run murmel-analytics funnel       # post-to-sale rates with 90% ranges (--since YYYY-MM-DD)
+uv run murmel-analytics launch --day YYYY-MM-DD   # the pre-registered launch report (docs/launch-plan.md)
 ```
 
 To re-run the notebooks against fresh data:
@@ -47,7 +49,7 @@ The extractor is the privacy boundary. No free text is loaded: no visitor chat o
 | Table | Strategy |
 |---|---|
 | `ledger`, `events` | append-only: rows with an id above the highest loaded |
-| `artifacts`, `metrics`, `proposals`, `store_sales`, `social_posts` | replaced by the newest snapshot's state |
+| `artifacts`, `metrics`, `proposals`, `store_sales`, `social_posts` | replaced by the newest snapshot's state (a post's `link`, `status` and `asks` are allowlisted labels; its text is never loaded) |
 | `memory_snapshots`, `follower_snapshots` | appended per snapshot: a history of how they change |
 
 Each snapshot is recorded in `raw._loads` and never loaded twice, and an older snapshot is never applied after a newer one.
@@ -59,6 +61,11 @@ Each snapshot is recorded in `raw._loads` and never loaded twice, and an older s
 | `01_runway.ipynb` | When does the wallet run out, and what would stop the clock? | Monte Carlo with an hour-of-day bootstrap plus a log-normal pace term per simulated future; scenario table; break-even sales by price after store fees |
 | `02_moments_and_behaviour.ipynb` | Where does the money go, and how varied are Murmel's days? | Spend attributed to each paid call's outcome (`fct_moments`); daily entropy of doings; back-and-forth detection; next-action probabilities |
 | `03_cache_and_reflection.ipynb` | Would a different prompt-cache policy save money, do reflections follow activity, and how often does the cheap reflection tier run? | Replays real call times under each caching policy (`cache_prefix_cost`); before/after check of auto_ai #69; reflection stretches from `data.why` counts, with a minimum-actions floor (`reflections_with_floor`); which tier rule each stretch hit, from tool names (`fct_reflection_stretches`) |
+| `04_funnel_and_launch.ipynb` | Where does the path from a post to a sale leak, and what can the launch post's analysis detect? | Gamma-Poisson posteriors per funnel stage (`rates.py`: zero events give the rule-of-three bound, not 0%); traffic needed to rule a rate out; simulated power of the pre-registered launch test; a dry run of the launch report |
+
+The launch post is analysed against a plan written before it went out: [`docs/launch-plan.md`](docs/launch-plan.md).
+The windows, bars and model are fixed in `launch.LaunchPlan`, and tested on simulated launches that lasted,
+faded, didn't land, or are too small to call.
 
 The notebooks only read the warehouse, so their outputs contain aggregates, never private text. They only
 *forecast the present pace*: the uncertainty bands cover noise and pace, not Murmel deciding to live differently.
@@ -70,6 +77,7 @@ The notebooks only read the warehouse, so their outputs contain aggregates, neve
 - model calls only ever take money out;
 - each day's closing balance reconciles exactly with the ledger;
 - every dollar of model spend belongs to exactly one moment;
+- the funnel carries every visit, work open, buy click, sale and sent post exactly once;
 - every tool Murmel uses is in the `tool_activity` seed, a copy of `BY_TOOL` in auto_ai `brain/tally.ts` (a warning, so a new tool doesn't stop a refresh).
 
 ## Where findings go

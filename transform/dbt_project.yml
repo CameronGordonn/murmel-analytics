@@ -18,6 +18,10 @@ models:
       +materialized: table
       +schema: marts
 
+vars:
+  # auto_ai #88 (deployed 2026-11-24 17:10 PT): the keeper's own visits stop counting. The first full day:
+  keeper_excluded_from: "2026-11-25"
+
 flags:
   send_anonymous_usage_stats: false
 

@@ -30,6 +30,13 @@ models:
           - accepted_values:
               arguments:
                 values: [reflect, make_or_share, move, sleep, other, nothing]
+  - name: fct_funnel_daily
+    description: >
+      One row per Pacific day, from Murmel's posts to sales: posts by link, tagged arrivals, visits, Studio opens,
+      work opens, buy clicks, sales and followers. Each stage is its own daily counter, not one visitor tracked through.
+    columns:
+      - name: day
+        data_tests: [unique, not_null]
   - name: fct_reflection_stretches
     description: >
       One row per tiered reflection, with the brain's tally counts and, once tools were recorded (auto_ai #70),

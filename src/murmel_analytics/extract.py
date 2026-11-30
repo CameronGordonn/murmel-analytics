@@ -61,6 +61,19 @@ def parse_reflection_why(why: object) -> tuple:
         return (m.group(1), *(int(g) for g in m.groups()[1:]))
     return (why if why in REFLECT_TIERS else None,) + (None,) * 6
 
+# A post's link and status are labels from auto_ai gateway/social (LINK_TARGETS, and the states a post moves
+# through). Anything else becomes 'other', so a changed or unexpected value can never carry text through.
+POST_LINKS = ("none", "world", "shop", "tip_jar")
+POST_STATUSES = ("posting", "posted", "failed", "deleted", "rejected")
+
+
+def post_label(value: object, allowed: tuple[str, ...], empty: str | None = None) -> str | None:
+    """`value` if it is one of `allowed`; `empty` when missing or blank; otherwise 'other'."""
+    if value is None or value == "":
+        return empty
+    return value if isinstance(value, str) and value in allowed else "other"
+
+
 # Action narration is templated: "<name> sets off for X." We classify only the part before the
 # first quote, so a title or a note's text can never change the label.
 ACTION_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
@@ -138,6 +151,9 @@ ALTER TABLE raw.events ADD COLUMN IF NOT EXISTS reflect_making BIGINT;
 ALTER TABLE raw.events ADD COLUMN IF NOT EXISTS reflect_people BIGINT;
 ALTER TABLE raw.events ADD COLUMN IF NOT EXISTS reflect_trigger VARCHAR;
 ALTER TABLE raw.events ADD COLUMN IF NOT EXISTS reflect_done BIGINT;
+ALTER TABLE raw.social_posts ADD COLUMN IF NOT EXISTS link VARCHAR;
+ALTER TABLE raw.social_posts ADD COLUMN IF NOT EXISTS status VARCHAR;
+ALTER TABLE raw.social_posts ADD COLUMN IF NOT EXISTS asks BOOLEAN;
 """
 
 
@@ -231,9 +247,18 @@ def load_snapshot(wh: duckdb.DuckDBPyConnection, path: Path, taken: datetime) ->
         if _has_table(src, "store_sales"):
             rows["store_sales"] = _replace(wh, "store_sales", [(r[0], r[1], r[2], r[3], bool(r[4])) for r in src.execute("SELECT id, at, product_id, net_usd, reversed FROM store_sales")])
         if _has_table(src, "social_posts"):
-            reply = "mention_id IS NOT NULL" if "mention_id" in _cols(src, "social_posts") else "0"
+            cols = _cols(src, "social_posts")
+            reply = "mention_id IS NOT NULL" if "mention_id" in cols else "0"
+            link = "link" if "link" in cols else "NULL"
+            status = "status" if "status" in cols else "NULL"
+            asks = "asks" if "asks" in cols else "0"
             rows["social_posts"] = _replace(
-                wh, "social_posts", [(r[0], r[1], r[2], r[3], r[4], bool(r[5])) for r in src.execute(f"SELECT id, at, platform, kind, artifact_id, {reply} FROM social_posts")]
+                wh,
+                "social_posts",
+                [
+                    (r[0], r[1], r[2], r[3], r[4], bool(r[5]), post_label(r[6], POST_LINKS, empty="none"), post_label(r[7], POST_STATUSES), bool(r[8]))
+                    for r in src.execute(f"SELECT id, at, platform, kind, artifact_id, {reply}, {link}, {status}, {asks} FROM social_posts")
+                ],
             )
 
         rows["memory_snapshots"] = _append(

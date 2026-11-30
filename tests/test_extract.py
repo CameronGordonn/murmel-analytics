@@ -6,7 +6,7 @@ import duckdb
 import pytest
 
 from murmel_analytics import transform
-from murmel_analytics.extract import classify_action, extract
+from murmel_analytics.extract import classify_action, extract, post_label
 
 # Things that must never reach the warehouse.
 SECRETS = ["why Sam Private", "Sam Private", "my pin is 4321", "a note only for Sam", "@stranger.bsky.social", "mention secret", "poem body text", "memory about Sam"]
@@ -156,3 +156,31 @@ def test_dbt_builds_and_reconciles(tmp_path: Path):
     assert ("move", "leave_note", 1, 1.0) in con.execute("SELECT * FROM marts.fct_action_transitions").fetchall()
     for s in SECRETS:
         assert s not in all_text(wh)
+
+
+def test_post_link_and_status_are_labels_only(tmp_path: Path):
+    backups = tmp_path / "backups"
+    backups.mkdir()
+    path = make_snapshot(backups, "world-2026-11-18_04-17-00.db")
+    con = sqlite3.connect(path)
+    con.execute("ALTER TABLE social_posts ADD COLUMN asks INTEGER NOT NULL DEFAULT 0")
+    con.execute("ALTER TABLE social_posts ADD COLUMN status TEXT")
+    con.executemany(
+        "INSERT INTO social_posts (at, platform, kind, text, link, asks, status) VALUES (?, 'mastodon', 'post', 'x', ?, ?, ?)",
+        [(T0, "world", 0, "posted"), (T0, "a link for Sam Private", 1, "Sam Private"), (T0, "tip_jar", 1, "deleted")],
+    )
+    con.commit()
+    con.close()
+    wh = tmp_path / "wh.duckdb"
+    extract(backups, wh)
+    rows = duckdb.connect(str(wh), read_only=True).execute("SELECT link, status, asks FROM raw.social_posts ORDER BY id").fetchall()
+    # The first post predates the status column and has a blank link.
+    assert rows == [("none", None, False), ("world", "posted", False), ("other", "other", True), ("tip_jar", "deleted", True)]
+    assert "Sam Private" not in all_text(wh)
+
+
+def test_post_label():
+    assert post_label("shop", ("shop",)) == "shop"
+    assert post_label("", ("shop",), empty="none") == "none"
+    assert post_label(None, ("shop",)) is None
+    assert post_label(3, ("shop",)) == "other"
