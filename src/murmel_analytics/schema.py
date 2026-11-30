@@ -26,6 +26,8 @@ from pathlib import Path
 
 import duckdb
 
+from .sql import one
+
 NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,48}$")
 UNREADABLE = "<unreadable>"
 
@@ -81,10 +83,10 @@ def record(wh: duckdb.DuckDBPyConnection, file: str, taken, seen: set[tuple[str,
 
 def drift(wh: duckdb.DuckDBPyConnection) -> list[tuple]:
     """(change, category, name, first_file) from the dbt model `monitoring.schema_drift`; [] before it exists."""
-    exists = wh.execute(
-        "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'monitoring' AND table_name = 'schema_drift'"
-    ).fetchone()[0]
-    return wh.execute("SELECT change, category, name, first_file FROM monitoring.schema_drift ORDER BY 1, 2, 3").fetchall() if exists else []
+    exists = one(wh, "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'monitoring' AND table_name = 'schema_drift'")[0]
+    return (
+        wh.execute("SELECT change, category, name, first_file FROM monitoring.schema_drift ORDER BY 1, 2, 3").fetchall() if exists else []
+    )
 
 
 def accept(wh: duckdb.DuckDBPyConnection, path: Path) -> int:
@@ -107,7 +109,9 @@ def accept(wh: duckdb.DuckDBPyConnection, path: Path) -> int:
 def drift_text(rows: list[tuple]) -> str:
     if not rows:
         return "schema: matches expected_schema.csv"
-    lines = [f"schema: {len(rows)} change(s) from expected_schema.csv. Load them in extract.py or accept with `murmel-analytics schema --accept`:"]
+    lines = [
+        f"schema: {len(rows)} change(s) from expected_schema.csv. Load them in extract.py or accept with `murmel-analytics schema --accept`:"
+    ]
     for change, category, name, first in rows:
         lines.append(f"  {'+' if change == 'new' else '-'} {category} {name}" + (f"  (first in {first})" if first else ""))
     return "\n".join(lines)

@@ -9,7 +9,16 @@ from murmel_analytics import transform
 from murmel_analytics.extract import classify_action, extract, post_label, snapshot_time
 
 # Things that must never reach the warehouse.
-SECRETS = ["why Sam Private", "Sam Private", "my pin is 4321", "a note only for Sam", "@stranger.bsky.social", "mention secret", "poem body text", "memory about Sam"]
+SECRETS = [
+    "why Sam Private",
+    "Sam Private",
+    "my pin is 4321",
+    "a note only for Sam",
+    "@stranger.bsky.social",
+    "mention secret",
+    "poem body text",
+    "memory about Sam",
+]
 
 SCHEMA = """
 CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -37,9 +46,19 @@ def make_snapshot(folder: Path, name: str, extra: bool = False) -> Path:
         "INSERT INTO ledger (at, kind, amount, detail) VALUES (?, ?, ?, ?)",
         [
             (T0, "start", 10, "initial allocation"),
-            (T0 + H, "compute", -0.02, json.dumps({"model": "claude-haiku-5-5", "in": 100, "out": 50, "cr": 900, "cw": 0, "mode": "quick"})),
+            (
+                T0 + H,
+                "compute",
+                -0.02,
+                json.dumps({"model": "claude-haiku-5-5", "in": 100, "out": 50, "cr": 900, "cw": 0, "mode": "quick"}),
+            ),
             (T0 + 2 * H, "income", 3, "sale to Sam Private"),
-            (T0 + 26 * H, "compute", -0.5, json.dumps({"model": "claude-opus-5-5", "in": 10, "out": 500, "cr": 0, "cw": 2000, "mode": "deep"})),
+            (
+                T0 + 26 * H,
+                "compute",
+                -0.5,
+                json.dumps({"model": "claude-opus-5-5", "in": 10, "out": 500, "cr": 0, "cw": 2000, "mode": "deep"}),
+            ),
         ],
     )
     con.executemany(
@@ -50,26 +69,77 @@ def make_snapshot(folder: Path, name: str, extra: bool = False) -> Path:
             (T0 + H, "arrived", "agent", "Murmel arrives.", json.dumps({"locationId": "garden"})),
             (T0 + 2 * H, "action", "agent", 'Murmel leaves a note for Sam Private: "a note only for Sam"', json.dumps({"itemId": 3})),
             (T0 + 2 * H, "chat", "visitor", "my pin is 4321", json.dumps({"visitor": "Sam Private"})),
-            (T0 + 2 * H, "offering", "visitor", "Sam Private leaves a shell", json.dumps({"visitor": "Sam Private", "locationId": "garden"})),
-            (T0 + 3 * H, "action", "agent", 'Murmel wrote a poem: "sets off for nowhere"', json.dumps({"artifactId": 1, "kind": "writing"})),
+            (
+                T0 + 2 * H,
+                "offering",
+                "visitor",
+                "Sam Private leaves a shell",
+                json.dumps({"visitor": "Sam Private", "locationId": "garden"}),
+            ),
+            (
+                T0 + 3 * H,
+                "action",
+                "agent",
+                'Murmel wrote a poem: "sets off for nowhere"',
+                json.dumps({"artifactId": 1, "kind": "writing"}),
+            ),
             (T0 + 4 * H, "slept", "agent", "Murmel sleeps.", json.dumps({"minutes": 60, "tool": "sleep_for"})),
             (T0 + 4 * H, "action", "agent", "Murmel says hi.", json.dumps({"tool": "Sam Private"})),
-            (T0 + 5 * H, "thought", "agent", "(reflecting) I liked Sam Private", json.dumps(
-                {"reflection": True, "mode": "normal", "why": "varied: 6 moments, 1 idle, 10 actions of 5 kinds, making 1, people 2", "trigger": "nap", "done": 14})),
-            (T0 + 6 * H, "thought", "agent", "(reflecting) hm", json.dumps({"reflection": True, "mode": "normal", "why": "weekly look-back"})),
-            (T0 + 7 * H, "thought", "agent", "(reflecting) hm", json.dumps({"reflection": True, "mode": "quick", "why": "why Sam Private", "trigger": "Sam Private", "done": "4321"})),
+            (
+                T0 + 5 * H,
+                "thought",
+                "agent",
+                "(reflecting) I liked Sam Private",
+                json.dumps(
+                    {
+                        "reflection": True,
+                        "mode": "normal",
+                        "why": "varied: 6 moments, 1 idle, 10 actions of 5 kinds, making 1, people 2",
+                        "trigger": "nap",
+                        "done": 14,
+                    }
+                ),
+            ),
+            (
+                T0 + 6 * H,
+                "thought",
+                "agent",
+                "(reflecting) hm",
+                json.dumps({"reflection": True, "mode": "normal", "why": "weekly look-back"}),
+            ),
+            (
+                T0 + 7 * H,
+                "thought",
+                "agent",
+                "(reflecting) hm",
+                json.dumps({"reflection": True, "mode": "quick", "why": "why Sam Private", "trigger": "Sam Private", "done": "4321"}),
+            ),
         ],
     )
-    con.execute("INSERT INTO artifacts (at, kind, title, statement, content, source) VALUES (?, 'writing', 'Tide', 'x', 'poem body text', '')", (T0 + 3 * H,))
-    con.execute("INSERT INTO memories (at, kind, text, importance, last_accessed) VALUES (?, 'visitor', 'memory about Sam', 7, ?)", (T0, T0 + H))
+    con.execute(
+        "INSERT INTO artifacts (at, kind, title, statement, content, source) VALUES (?, 'writing', 'Tide', 'x', 'poem body text', '')",
+        (T0 + 3 * H,),
+    )
+    con.execute(
+        "INSERT INTO memories (at, kind, text, importance, last_accessed) VALUES (?, 'visitor', 'memory about Sam', 7, ?)", (T0, T0 + H)
+    )
     con.executemany("INSERT INTO metrics VALUES (?, ?, ?)", [("2026-11-18", "visits", 4), ("2026-11-18", "work_open:1", 2)])
-    con.execute("INSERT INTO social_posts (at, platform, kind, text, artifact_id) VALUES (?, 'bluesky', 'work', 'Sam Private loved it', 1)", (T0 + 5 * H,))
-    con.execute("INSERT INTO social_mentions (platform, external_id, author, text, at, kind, ref) VALUES ('bluesky', 'x', '@stranger.bsky.social', 'mention secret', ?, 'reply', '')", (T0,))
+    con.execute(
+        "INSERT INTO social_posts (at, platform, kind, text, artifact_id) VALUES (?, 'bluesky', 'work', 'Sam Private loved it', 1)",
+        (T0 + 5 * H,),
+    )
+    con.execute(
+        "INSERT INTO social_mentions (platform, external_id, author, text, at, kind, ref) VALUES ('bluesky', 'x', '@stranger.bsky.social', 'mention secret', ?, 'reply', '')",
+        (T0,),
+    )
     con.execute("INSERT INTO kv VALUES ('visitors', ?)", (json.dumps([{"name": "Sam Private"}]),))
     con.execute("INSERT INTO kv VALUES ('social_followers_bluesky', ?)", (json.dumps({"at": T0, "n": 4}),))
     if extra:
         con.execute("INSERT INTO ledger (at, kind, amount, detail) VALUES (?, 'compute', -0.03, '{}')", (T0 + 30 * H,))
-        con.execute("INSERT INTO events (at, type, actor, text, data) VALUES (?, 'action', 'agent', 'Murmel composed \"Sea\" (12s).', NULL)", (T0 + 30 * H,))
+        con.execute(
+            "INSERT INTO events (at, type, actor, text, data) VALUES (?, 'action', 'agent', 'Murmel composed \"Sea\" (12s).', NULL)",
+            (T0 + 30 * H,),
+        )
         con.execute("UPDATE metrics SET n = 9 WHERE key = 'visits'")
     con.commit()
     con.close()
@@ -108,7 +178,12 @@ def test_no_private_text_reaches_the_warehouse(tmp_path: Path):
     for s in SECRETS:
         assert s not in text
     con = duckdb.connect(str(wh), read_only=True)
-    assert con.execute("SELECT action FROM raw.events WHERE action IS NOT NULL ORDER BY id").fetchall() == [("move",), ("leave_note",), ("write",), ("other",)]
+    assert con.execute("SELECT action FROM raw.events WHERE action IS NOT NULL ORDER BY id").fetchall() == [
+        ("move",),
+        ("leave_note",),
+        ("write",),
+        ("other",),
+    ]
     assert con.execute("SELECT model, mode, tokens_cache_read FROM raw.ledger WHERE kind = 'compute' ORDER BY id").fetchall() == [
         ("claude-haiku-5-5", "quick", 900),
         ("claude-opus-5-5", "deep", 0),
@@ -120,7 +195,9 @@ def test_no_private_text_reaches_the_warehouse(tmp_path: Path):
         " FROM raw.events WHERE is_reflection ORDER BY id"
     ).fetchall() == [("varied", 6, 1, 10, 5, 1, 2), ("weekly look-back", None, None, None, None, None, None), (None,) * 7]
     assert con.execute("SELECT reflect_trigger, reflect_done FROM raw.events WHERE is_reflection ORDER BY id").fetchall() == [
-        ("nap", 14), (None, None), (None, None),
+        ("nap", 14),
+        (None, None),
+        (None, None),
     ]
 
 
@@ -207,9 +284,16 @@ def test_history_keeps_every_version(tmp_path: Path):
     # Day 1: proposed, waiting. Day 2: published at $3. Day 3: repriced to $2, and a second listing sells.
     states = [
         ("world-2026-11-18_12-17-00.db", [(1, "pending", 3.0, None, None, None)], []),
-        ("world-2026-11-19_12-17-00.db", [(1, "published", 3.0, T0 + 10 * H, "prodA", None), (2, "published", 5.0, T0 + 10 * H, "prodB", None)], []),
-        ("world-2026-11-20_12-17-00.db", [(1, "published", 2.0, T0 + 10 * H, "prodA", T0 + 40 * H), (2, "published", 5.0, T0 + 10 * H, "prodB", None)],
-         [("s1", T0 + 34 * H, "prodB", 4.0, 0)]),
+        (
+            "world-2026-11-19_12-17-00.db",
+            [(1, "published", 3.0, T0 + 10 * H, "prodA", None), (2, "published", 5.0, T0 + 10 * H, "prodB", None)],
+            [],
+        ),
+        (
+            "world-2026-11-20_12-17-00.db",
+            [(1, "published", 2.0, T0 + 10 * H, "prodA", T0 + 40 * H), (2, "published", 5.0, T0 + 10 * H, "prodB", None)],
+            [("s1", T0 + 34 * H, "prodB", 4.0, 0)],
+        ),
     ]
     for name, proposals, sales in states:
         path = make_snapshot(backups, name)
@@ -227,13 +311,21 @@ def test_history_keeps_every_version(tmp_path: Path):
     extract(backups, wh)
     assert transform(wh)
     con = duckdb.connect(str(wh), read_only=True)
-    assert con.execute("SELECT status, price_usd, is_current FROM history.scd_proposals WHERE proposal_id = 1 ORDER BY version").fetchall() == [
-        ("pending", 3.0, False), ("published", 3.0, False), ("published", 2.0, True),
+    assert con.execute(
+        "SELECT status, price_usd, is_current FROM history.scd_proposals WHERE proposal_id = 1 ORDER BY version"
+    ).fetchall() == [
+        ("pending", 3.0, False),
+        ("published", 3.0, False),
+        ("published", 2.0, True),
     ]
     # The price change happened between the 2nd and 3rd snapshots (Pacific times).
-    assert [str(x) for x in con.execute(
-        "SELECT changed_after, valid_from FROM history.scd_proposals WHERE proposal_id = 1 AND version = 3").fetchone()] == ["2026-11-19 04:17:00", "2026-11-20 04:17:00"]
-    rows = con.execute("SELECT proposal_id, wait_hours, first_price_usd, price_usd, price_changes, listed_days, sold FROM marts.fct_listings ORDER BY 1").fetchall()
+    assert [
+        str(x)
+        for x in con.execute("SELECT changed_after, valid_from FROM history.scd_proposals WHERE proposal_id = 1 AND version = 3").fetchone()
+    ] == ["2026-11-19 04:17:00", "2026-11-20 04:17:00"]
+    rows = con.execute(
+        "SELECT proposal_id, wait_hours, first_price_usd, price_usd, price_changes, listed_days, sold FROM marts.fct_listings ORDER BY 1"
+    ).fetchall()
     assert rows[0][:5] == (1, 10.0, 3.0, 2.0, 1) and rows[0][6] is False
     assert rows[1][2] == 5.0 and rows[1][5] == 1.0 and rows[1][6] is True  # listed at T0+10h, sold a day later
     assert "Sam Private" not in all_text(wh) and "secret blurb" not in all_text(wh)

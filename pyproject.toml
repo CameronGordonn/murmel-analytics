@@ -23,7 +23,9 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "mypy>=1.19",
     "pytest>=9.2.0",
+    "ruff>=0.15",
 ]
 notebooks = [
     "ipykernel>=7.4.0",
@@ -38,3 +40,22 @@ testpaths = ["tests"]
 markers = ["slow: runs dbt end to end (a few seconds)"]
 # A numeric warning is a bug in an estimate (see RunwaySim.quantiles), so it fails the tests.
 filterwarnings = ["error::RuntimeWarning"]
+
+[tool.ruff]
+line-length = 140
+src = ["src", "tests"]
+# Notebooks are exploratory (star imports from the tested modules are deliberate) and are kept as executed.
+extend-exclude = ["notebooks"]
+
+[tool.ruff.lint]
+# pyflakes, pycodestyle, import order, bugbear, pyupgrade, and numpy's deprecation checks
+select = ["F", "E", "W", "I", "B", "UP", "NPY"]
+# Line length is the formatter's job; what it leaves long is SQL and message strings.
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["src"]
+ignore_missing_imports = true
+warn_unused_ignores = true
+warn_redundant_casts = true

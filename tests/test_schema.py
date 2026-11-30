@@ -24,7 +24,10 @@ def test_safe_keeps_identifiers_only():
 def test_observe_records_names_not_values(tmp_path: Path):
     path = make_snapshot(tmp_path, "world-2026-11-18_04-17-00.db")
     con = sqlite3.connect(path)
-    con.execute("INSERT INTO events (at, type, actor, text, data) VALUES (?, 'thought', 'agent', 'x', ?)", (T0, json.dumps({"trigger": "Sam Private", "Sam Private": 1})))
+    con.execute(
+        "INSERT INTO events (at, type, actor, text, data) VALUES (?, 'thought', 'agent', 'x', ?)",
+        (T0, json.dumps({"trigger": "Sam Private", "Sam Private": 1})),
+    )
     con.commit()
     seen = observe(con, events_after=0)
     assert ("table", "events") in seen and ("column", "events.data") in seen
@@ -57,7 +60,9 @@ def test_drift_flags_new_keys_and_missing_tables(tmp_path: Path):
     backups.mkdir()
     path = make_snapshot(backups, "world-2026-11-18_04-17-00.db")
     con = sqlite3.connect(path)
-    con.execute("INSERT INTO events (at, type, actor, text, data) VALUES (?, 'thought', 'agent', 'x', ?)", (T0, json.dumps({"brand_new_key": 1})))
+    con.execute(
+        "INSERT INTO events (at, type, actor, text, data) VALUES (?, 'thought', 'agent', 'x', ?)", (T0, json.dumps({"brand_new_key": 1}))
+    )
     con.commit()
     con.close()
     wh = tmp_path / "wh.duckdb"

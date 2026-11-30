@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
-from test_extract import H, PROPOSALS, T0, make_snapshot  # noqa: E402
+from test_extract import PROPOSALS, T0, H, make_snapshot  # noqa: E402
 
 out = Path(sys.argv[1] if len(sys.argv) > 1 else "synthetic-backups")
 out.mkdir(parents=True, exist_ok=True)

@@ -50,6 +50,7 @@ flowchart LR
 uv sync
 uv run murmel-analytics refresh      # extract new snapshots, dbt build (models + data tests), schema check, health note
 uv run pytest                        # extractor, privacy, statistics and end-to-end tests
+uv run ruff check . && uv run ruff format --check . && uv run mypy   # lint, formatting, types (CI runs these too)
 uv run murmel-analytics funnel       # post-to-sale rates with 90% ranges (--since YYYY-MM-DD)
 uv run murmel-analytics launch --day YYYY-MM-DD   # the pre-registered launch report (docs/launch-plan.md)
 uv run murmel-analytics health       # the latest health note
