@@ -28,6 +28,9 @@ class LaunchPlan:
     """The pre-registered constants. Change them only before day 0, with a dated commit that says why."""
 
     baseline_from: date = date(2026, 11, 25)  # first full day with the keeper's visits excluded
+    # Days left out of the baseline, each with a dated reason (docs/launch-plan.md, "Pre-launch note, 2026-12-11").
+    # 2026-11-29: 50 visits, the keeper's headless screenshot runs, which didn't carry the keeper flag.
+    baseline_excluded: tuple[date, ...] = (date(2026, 11, 29),)
     min_baseline_days: int = 7  # fewer than this and the result is labelled "thin baseline"
     spike: tuple[int, int] = (0, 6)  # days after day 0, inclusive
     lasting: tuple[int, int] = (14, 27)
@@ -119,6 +122,11 @@ def _window(days: np.ndarray, start: date, end: date) -> np.ndarray:
     return (days >= np.datetime64(start)) & (days <= np.datetime64(end))
 
 
+def excluded(days: np.ndarray, plan: LaunchPlan = PLAN) -> np.ndarray:
+    """The days `plan` leaves out of the baseline."""
+    return np.isin(days.astype("datetime64[D]"), np.array(plan.baseline_excluded, dtype="datetime64[D]"))
+
+
 def _totals(rows: dict[str, np.ndarray], mask: np.ndarray) -> dict[str, float]:
     return {k: float(np.asarray(v)[mask].sum()) for k, v in rows.items() if k != "day" and np.issubdtype(np.asarray(v).dtype, np.number)}
 
@@ -133,7 +141,7 @@ def launch_report(rows: dict[str, np.ndarray], launch_day: date, plan: LaunchPla
     last = days.max().astype(date)
     d0 = launch_day
 
-    base_mask = _window(days, plan.baseline_from, d0 - timedelta(days=1))
+    base_mask = _window(days, plan.baseline_from, d0 - timedelta(days=1)) & ~excluded(days, plan)
     baseline = visits[base_mask]
     if baseline.size == 0:
         raise ValueError(f"no complete baseline days between {plan.baseline_from} and {d0 - timedelta(days=1)}")
@@ -251,8 +259,9 @@ def report_text(rep: LaunchReport, plan: LaunchPlan = PLAN) -> str:
 
     out = [
         f"Launch day {rep.launch_day}; data through {rep.last_complete_day}.",
-        f"Baseline: {rep.baseline_days} days from {plan.baseline_from}, {rep.baseline_mean:.2f} visits/day, dispersion {rep.baseline_phi:.2f}"
-        + (" (thin)" if rep.thin_baseline else ""),
+        f"Baseline: {rep.baseline_days} days from {plan.baseline_from}"
+        f"{' (left out: ' + ', '.join(map(str, plan.baseline_excluded)) + ')' if plan.baseline_excluded else ''},"
+        f" {rep.baseline_mean:.2f} visits/day, dispersion {rep.baseline_phi:.2f}" + (" (thin)" if rep.thin_baseline else ""),
     ]
     if rep.p_reach is None:
         out.append(f"Reach ({win(*plan.spike)}): window not complete yet.")

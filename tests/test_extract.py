@@ -6,7 +6,7 @@ import duckdb
 import pytest
 
 from murmel_analytics import transform
-from murmel_analytics.extract import classify_action, extract, post_label, snapshot_time
+from murmel_analytics.extract import being_label, classify_action, extract, post_label, snapshot_time
 
 # Things that must never reach the warehouse.
 SECRETS = [
@@ -329,3 +329,53 @@ def test_history_keeps_every_version(tmp_path: Path):
     assert rows[0][:5] == (1, 10.0, 3.0, 2.0, 1) and rows[0][6] is False
     assert rows[1][2] == 5.0 and rows[1][5] == 1.0 and rows[1][6] is True  # listed at T0+10h, sold a day later
     assert "Sam Private" not in all_text(wh) and "secret blurb" not in all_text(wh)
+
+
+def test_being_label():
+    assert being_label("murmel") == "murmel" and being_label("neighbour") == "neighbour"
+    for bad in ["Neighbour", "x; DROP TABLE", "", None, 3, "a" * 40]:
+        assert being_label(bad) == "other"
+
+
+def test_rows_are_kept_per_being_and_the_marts_read_murmels(tmp_path: Path):
+    """auto_ai #186/#187: the ledger, events, artifacts and memories carry a `being`. A snapshot from before reads as
+    Murmel's; the staging models (and so every mart) read Murmel's rows unless the `being` var asks for another."""
+    backups = tmp_path / "backups"
+    backups.mkdir()
+    make_snapshot(backups, "world-2026-11-18_04-17-00.db", extra=True)  # before beings had ids
+    later = make_snapshot(backups, "world-2026-11-19_04-17-00.db", extra=True)
+    con = sqlite3.connect(later)
+    for t in ("ledger", "events", "artifacts", "memories"):
+        con.execute(f"ALTER TABLE {t} ADD COLUMN being TEXT NOT NULL DEFAULT 'murmel'")
+    con.executemany(
+        "INSERT INTO ledger (at, kind, amount, detail, being) VALUES (?, ?, ?, ?, ?)",
+        [
+            (T0 + 30 * H, "start", 5, "a wallet of its own", "neighbour"),
+            (T0 + 31 * H, "compute", -0.01, json.dumps({"model": "claude-haiku-5-5", "in": 1, "out": 1, "cr": 0, "cw": 0}), "neighbour"),
+        ],
+    )
+    con.execute(
+        "INSERT INTO events (at, type, actor, text, data, being) VALUES (?, 'born', 'agent', 'Ilo is born.', NULL, 'neighbour')",
+        (T0 + 30 * H,),
+    )
+    con.execute("INSERT INTO events (at, type, actor, text, data, being) VALUES (?, 'said', 'agent', 'x', NULL, 'Bad Id')", (T0 + 31 * H,))
+    con.commit()
+    con.close()
+
+    wh = tmp_path / "wh.duckdb"
+    extract(backups, wh)
+    assert transform(wh)
+    db = duckdb.connect(str(wh), read_only=True)
+    per_being = dict(db.execute("SELECT being, count(*) FROM raw.ledger GROUP BY 1").fetchall())
+    assert set(per_being) == {"murmel", "neighbour"} and per_being["neighbour"] == 2
+    assert db.execute("SELECT DISTINCT being FROM raw.events ORDER BY 1").fetchall() == [("murmel",), ("neighbour",), ("other",)]
+    # Murmel's marts are exactly what they were before Ilo arrived.
+    assert db.execute("SELECT round(sum(cost_usd), 2), count(*) FROM marts.fct_model_calls").fetchone() == (0.55, 3)
+    assert db.execute("SELECT round(balance_end_usd, 2) FROM marts.fct_daily ORDER BY day DESC LIMIT 1").fetchone()[0] == 12.45
+    assert db.execute("SELECT DISTINCT being FROM staging.stg_events").fetchall() == [("murmel",)]
+    db.close()
+    # And Ilo's, when asked for.
+    assert transform(wh, being="neighbour")
+    db = duckdb.connect(str(wh), read_only=True)
+    assert db.execute("SELECT round(sum(amount_usd), 2) FROM staging.stg_ledger").fetchone()[0] == 4.99
+    db.close()

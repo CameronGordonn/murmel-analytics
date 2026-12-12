@@ -27,6 +27,9 @@ models:
 vars:
   # auto_ai #88 (deployed 2026-11-24 17:10 PT): the keeper's own visits stop counting. The first full day:
   keeper_excluded_from: "2026-11-25"
+  # auto_ai #186/#187: the ledger, events, artifacts and memories are kept per being. The staging models, and so every
+  # mart and report, read this one being's rows. Murmel's by default; `--vars '{being: neighbour}'` for Ilo.
+  being: "murmel"
 
 flags:
   send_anonymous_usage_stats: false

@@ -8,5 +8,8 @@ select
     tokens_in,
     tokens_out,
     tokens_cache_read,
-    tokens_cache_write
+    tokens_cache_write,
+    coalesce(being, 'murmel') as being
 from {{ source('raw', 'ledger') }}
+-- One being's rows (auto_ai #186/#187): Murmel's unless `--vars '{being: neighbour}'` asks for another.
+where coalesce(being, 'murmel') = '{{ var("being") }}'
