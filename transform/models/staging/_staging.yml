@@ -29,6 +29,10 @@ models:
       - name: artifact_id
         data_tests: [unique, not_null]
   - name: stg_metrics
+    description: >
+      Daily counters. `metric` is the key before its first colon, `ref` the part between the first and second,
+      `ref2` everything after the second (the recall trial's `recall_mode:<being>:<mode>` and
+      `place_moments:<being>:<placeId>`).
   - name: stg_social_posts
     columns:
       - name: post_id

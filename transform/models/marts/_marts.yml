@@ -68,3 +68,28 @@ models:
       One row per day and being: the mean overlap of each memory recall with the one before it (auto_ai #353),
       from the counters `recall_overlap_milli:<being>` and `recall_overlap_n:<being>`. Empty until those counters
       exist in a snapshot (they start on 16-17 Dec 2026).
+  - name: fct_recall_trial_daily
+    description: >
+      One row per day and being for the recall penalty trial (docs/recall-trial-plan.md): P1 overlap, P2 goal
+      changes per 100 recalls, moves, distinct places, the mode that ran (from the `recall_mode:<being>:<mode>`
+      counter, never from the calendar) and why a day is excluded. Ilo's rows sit beside Murmel's and are never pooled.
+    columns:
+      - name: day
+        data_tests: [not_null]
+      - name: being
+        data_tests: [not_null]
+      - name: mode
+        description: today or penalty when exactly one mode ran that day; null when none (no trial set) or both.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [today, penalty]
+      - name: modes_seen
+        data_tests: [not_null]
+      - name: excluded_reason
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [both_modes, under_20_recalls]
+      - name: mean_overlap
+        description: recall_overlap_milli / recall_overlap_n / 1000; null when nothing was compared.

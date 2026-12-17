@@ -234,8 +234,14 @@ ledger_kind,support
 metric,chat
 metric,donate
 metric,go
+metric,goal_changes
+metric,moves
 metric,no_3d
 metric,offering
+metric,place_moments
+metric,recall_mode
+metric,recall_overlap_milli
+metric,recall_overlap_n
 metric,say_hello
 metric,shop_via
 metric,studio_open

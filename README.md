@@ -79,7 +79,7 @@ flowchart LR
   SNAP[("backup snapshots<br/>SQLite, ~/hamlet-backups/world-*.db")] -- "extract.py<br/>allowlisted columns only<br/>incremental, read-only" --> RAW["raw.*<br/>DuckDB, git-ignored"]
   RAW -- dbt --> STG["staging.*<br/>typed, Pacific time, renamed"]
   STG --> HIST["history.*<br/>scd_proposals · scd_artifacts"]
-  STG --> MARTS["marts.*<br/>fct_daily · fct_model_calls · fct_moments<br/>fct_action_transitions · fct_reflection_stretches<br/>fct_funnel_daily · fct_listings<br/>fct_recall_overlap_daily"]
+  STG --> MARTS["marts.*<br/>fct_daily · fct_model_calls · fct_moments<br/>fct_action_transitions · fct_reflection_stretches<br/>fct_funnel_daily · fct_listings<br/>fct_recall_overlap_daily · fct_recall_trial_daily"]
   HIST --> MARTS
   RAW --> MON["monitoring.schema_drift"]
   MARTS --> PY["analysis · rates · launch · survival · health<br/>(tested) + notebooks"]
@@ -97,6 +97,8 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy   # lint, for
 uv run murmel-analytics funnel       # post-to-sale rates with 90% ranges (--since YYYY-MM-DD)
 uv run murmel-analytics launch --day YYYY-MM-DD   # the pre-registered launch report (docs/launch-plan.md)
 uv run murmel-analytics health       # the latest health note
+uv run murmel-analytics trial-power  # what the recall trial's plan can detect (--from-run-in once 17-23 Dec are loaded)
+uv run murmel-analytics trial-verdict   # the recall trial's P1, P2, guardrails and Ilo's measures (--interim after day 7)
 uv run murmel-analytics docs         # dbt docs with the lineage graph, in transform/target/index.html
 uv run murmel-analytics export-public   # aggregate-only JSON for the public page, in warehouse/public/
 ```
@@ -192,6 +194,7 @@ the diff to the seed shows up in review.
 | `04_funnel_and_launch.ipynb` | Where does the path from a post to a sale leak, and what can the launch post's analysis detect? | Gamma-Poisson posteriors per funnel stage (`rates.py`: zero events give the rule-of-three bound, not 0%); traffic needed to rule a rate out; simulated power of the pre-registered launch test; a dry run of the launch report |
 | `05_history_and_time_to_sale.ipynb` | How long do proposals wait for the keeper, how long does a work take to be released, and what does "no sales yet" rule out? | Kaplan-Meier with pending proposals right-censored (`survival.py`); interval bounds from snapshot history; time to first sale as censored listing-days with a rate bound |
 | `06_forecast_backtest.ipynb` | Did the Nov 29 runway forecast hold up, and why did the runway move? | The forecast rebuilt as of Nov 29 (`load_hourly_spend(until=...)`), compared per day with what followed (`backtest_forecast`), with a range on the share of days inside the band (`coverage_range`); spend by period; both beings' wallets side by side |
+| `07_recall_trial.ipynb` | What did the recall penalty trial show? | The pre-registered analysis ([`docs/recall-trial-plan.md`](https://github.com/CameronGordonn/murmel-analytics/pull/15)), coded in `trial.py`: randomisation inference over every valid 14-day calendar, the three outcomes, guardrails, Ilo alongside, power. **Runs on simulated data until after 6 Jan.** |
 
 The launch post is analysed against a plan written before it went out: [`docs/launch-plan.md`](docs/launch-plan.md).
 The windows, bars and model are fixed in `launch.LaunchPlan`, and tested on simulated launches that lasted,
