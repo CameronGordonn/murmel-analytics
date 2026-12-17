@@ -39,8 +39,12 @@ hurting what Murmel makes or what it costs.
 - **Run-in:** 17–23 Dec, all *today*, the production baseline that #356 started recording. It is used only to check that the measures behave and to estimate day-to-day variation for the power note. It is **not** part of the comparison.
 - **What ran on each day:** taken from the `recall_mode:<being>:<mode>` counter, never assumed from the calendar.
   - A day where both modes appear (e.g. a restart across midnight) is excluded.
-  - A day with fewer than 20 recalls is excluded (the being slept, or the server was down).
-  - Both rules are fixed now, before any data exists.
+  - A day with no mode counter at all is excluded (the setting was missing, or the being never recalled).
+  - A day with fewer than 20 compared recalls (`recall_overlap_n < 20`, one fewer than the recalls themselves) is
+    excluded (the being slept, or the server was down).
+  - Only Murmel writes the mode counter: the trial setting reaches Murmel's memory only (auto_ai `app.ts`). Ilo's
+    days are split by Murmel's mode on the same day.
+  - These rules are fixed now, before any data exists.
 
 ## Primary measures and bars
 
@@ -51,7 +55,10 @@ hurting what Murmel makes or what it costs.
 
 **Test:**
 - Randomisation inference: the difference of arm means, compared against the same statistic under every calendar
-  the randomiser could have produced (balanced, run limit at most 3, all assignments enumerated).
+  the randomiser could have produced (balanced, run limit at most 3, all assignments enumerated: 1,972 of the 3,432
+  balanced calendars). The randomiser draws uniformly from that set (a seeded shuffle, redrawn while a run is over 3).
+  Excluded days are dropped from the statistic, not from the calendar. A reference calendar that would leave an arm
+  with no included day is dropped from the reference set.
 - One-sided p-values: P1 lower, P2 higher.
 
 **Each bar reads:**
@@ -77,7 +84,7 @@ These are checked once at an **interim look after day 7**, on guardrails only, n
 |---|---|
 | Cost | Model spend per day on penalty days is more than 1.2× today days |
 | Making | Works made per day on penalty days is less than 0.7× today days |
-| Health | The health note flags a stall or a drop on two or more penalty days |
+| Health | The health check (`health.detect_drops`, replayed on each trial day) flags a stall or a drop on two or more penalty days |
 
 ## Known threats to the reading
 
@@ -97,7 +104,25 @@ These are checked once at an **interim look after day 7**, on guardrails only, n
 Filled in from the run-in (17–23 Dec) before day 1, by simulating day-level noise at the observed sd:
 
 - how often P1 is met for true drops of 0.1, 0.2 and 0.3;
-- how often P2 is met for goal-change rates of 1.5× and 2×.
+- how often P2 is met for goal-change rates of 1.5× and 2×, at the run-in's baseline rate.
+
+`murmel-analytics trial-power --from-run-in` prints it (PR #16).
+
+**Before the run-in** (16 Dec), on the real calendar over a grid of day-level sd (4,000 simulations each):
+
+| Case | Power |
+|---|---|
+| P1, true drop 0.1, sd 0.05 | 50% |
+| P1, true drop 0.1, sd 0.12 | 49% |
+| P1, true drop 0.2, sd 0.12 | 93% |
+| P1, no effect, sd 0.12 (a false "met") | 6% |
+| P2, 2×, baseline 4 per 100, sd 2 / 4 / 6 | 99% / 70% / 46% |
+| P2, 1.5×, baseline 4 per 100, sd 4 | 36% |
+
+- **P1's bar has two parts.** It needs both p ≤ 0.10 and an observed drop of at least 0.10, so a true drop of exactly
+  0.10 reads "met" only about half the time, whatever the noise. The bar is meant as "a drop worth having", not "any
+  drop". The closed-loop test saw about 0.2, where power is above 90%.
+- **P2 depends on how noisy goal changes are from day to day.** Only the run-in can say that.
 
 If P2's power is under 50% at 2×, this plan says so before the trial starts. In that case the trial is a P1 trial,
 with P2 descriptive.
