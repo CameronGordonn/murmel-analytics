@@ -91,17 +91,52 @@ def report(a: argparse.Namespace) -> int:
     return 0
 
 
+def trial_command(a: argparse.Namespace) -> int:
+    from .analysis import connect
+    from .trial import power_text, run_in_stats, verdict_text
+
+    if a.command == "trial-power" and not a.from_run_in:
+        print(power_text(None, a.sims))
+        return 0
+    con = connect(a.warehouse)
+    try:
+        if a.command == "trial-power":
+            run_in = run_in_stats(con)
+            if run_in is None:
+                print("trial-power: no run-in rows (17-23 Dec) in the warehouse yet; showing the grid only.\n")
+            print(power_text(run_in, a.sims))
+        else:
+            print(verdict_text(con, ilo=a.ilo, interim=a.interim))
+    finally:
+        con.close()
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     from .extract import extract
 
     p = argparse.ArgumentParser(prog="murmel-analytics", description=__doc__)
     p.add_argument(
         "command",
-        choices=["refresh", "extract", "transform", "funnel", "launch", "schema", "health", "docs", "export-public"],
+        choices=[
+            "refresh",
+            "extract",
+            "transform",
+            "funnel",
+            "launch",
+            "schema",
+            "health",
+            "docs",
+            "export-public",
+            "trial-power",
+            "trial-verdict",
+        ],
         help="refresh = extract then transform; funnel = post-to-sale rates; launch = the pre-registered launch report;"
         " schema = how auto_ai's data differs from the expected shape; health = the health note;"
         " docs = generate the dbt docs site (lineage graph) into transform/target;"
-        " export-public = aggregate-only JSON for the public page (--out)",
+        " export-public = aggregate-only JSON for the public page (--out);"
+        " trial-power = what the recall trial's plan can detect (--from-run-in, --sims);"
+        " trial-verdict = the recall trial's P1, P2, guardrails and Ilo's measures (--interim, --ilo)",
     )
     p.add_argument(
         "--backups",
@@ -120,6 +155,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument(
         "--since", type=date.fromisoformat, help="funnel: first day to include (default: when the keeper's visits stopped counting)"
     )
+    p.add_argument("--from-run-in", action="store_true", help="trial-power: also use the sd observed on 17-23 Dec in the warehouse")
+    p.add_argument("--sims", type=int, default=4000, help="trial-power: simulated trials per cell (default 4000)")
+    p.add_argument("--interim", action="store_true", help="trial-verdict: the interim look after day 7, guardrails only")
+    p.add_argument("--ilo", default="neighbour", help="trial-verdict: Ilo's being id (default: neighbour)")
     a = p.parse_args(argv)
 
     if a.command in ("funnel", "launch"):
@@ -137,6 +176,8 @@ def main(argv: list[str] | None = None) -> int:
             con.close()
         print(f"export-public: {a.out}: " + ", ".join(f"{k} {n}" for k, n in written.items()))
         return 0
+    if a.command in ("trial-power", "trial-verdict"):
+        return trial_command(a)
     if a.command == "health":
         return health_note(a.warehouse, save=False)
     if a.command == "docs":
