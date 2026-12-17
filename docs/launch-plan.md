@@ -105,6 +105,26 @@ uv run murmel-analytics funnel                    # baseline funnel, from 2026-1
 Windows that haven't finished print as "not complete yet". Read it at day +7 for reach and at day +28
 for the verdict. Notebook `04_funnel_and_launch` holds the same numbers, with charts.
 
+## Pre-launch note, 2026-12-11 (before day 0)
+
+Written before any launch post, so it is part of the plan, not a post hoc reading. The bars don't change.
+
+- **Nov 29 is left out of the baseline** (`LaunchPlan.baseline_excluded`). That day counted 50 visits against 4 on
+  all the other baseline days together. They were the keeper's own headless screenshot runs, which didn't carry the
+  keeper flag (auto_ai #88), the case "Known threats" warns about. Kept in, they put the baseline at 3.38 visits a
+  day with dispersion φ ≈ 46, which would hide any real launch. Left out, the baseline (Nov 25–Dec 10) is 4 visits
+  in 15 days, and 0 every day since Dec 1.
+- **What that means for the bars.** With a baseline near zero, the counterfactual for days 0–6 is about 2 visits,
+  so the reach bar comes down to about 100 visits in the first week. The lasting bar compares against a
+  rate of about 0.25 a day, and its posterior is wide, so *unclear* stays the likely reading unless visits keep
+  coming at several a day.
+- **Counting changed on 2026-12-11** (auto_ai #243, #244, deployed 23:46 UTC). A browser that can't show 3D
+  now gets a plain page that opens the live connection, so its visit counts where it didn't before, and the page
+  reports `no_3d`. Shop links in posts now go through the island (`shop_via:<platform>`). Day 0 should come a few
+  days after this, so the baseline includes days counted the new way (the plan's earliest is about Dec 15).
+- **Two beings.** Since auto_ai #187 (Dec 4) a second being, Ilo, lives on the island with its own wallet. Visits
+  are the island's, as before. The spend guardrail reads Murmel's ledger only (the staging models' `being` var).
+
 ## Sign-off
 
 - [x] Keeper agrees the bars (100 extra visits in week 1; a lasting rate of 2× baseline; certainty 0.9). Agreed 2026-11-29.

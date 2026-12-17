@@ -65,7 +65,7 @@ def report(a: argparse.Namespace) -> int:
     import numpy as np
 
     from .analysis import connect
-    from .launch import PLAN, launch_report, load_daily, report_text
+    from .launch import PLAN, excluded, launch_report, load_daily, report_text
     from .rates import funnel, funnel_text
 
     con = connect(a.warehouse)
@@ -80,9 +80,13 @@ def report(a: argparse.Namespace) -> int:
         print(report_text(launch_report(rows, a.day)))
         return 0
     since = a.since or PLAN.baseline_from
-    mask = rows["day"] >= np.datetime64(since)
+    mask = (rows["day"] >= np.datetime64(since)) & ~excluded(rows["day"], PLAN)
     totals = {k: float(v[mask].sum()) for k, v in rows.items() if k != "day"}
-    print(f"Funnel, {since} to {rows['day'].max()} ({int(mask.sum())} complete days); 90% ranges:")
+    left_out = ", ".join(str(d) for d in PLAN.baseline_excluded if d >= since)
+    print(
+        f"Funnel, {since} to {rows['day'].max()} ({int(mask.sum())} complete days"
+        f"{f'; left out: {left_out}' if left_out else ''}); 90% ranges:"
+    )
     print(funnel_text(funnel(totals)))
     return 0
 

@@ -182,6 +182,11 @@ ALTER TABLE raw.proposals ADD COLUMN IF NOT EXISTS pwyw BOOLEAN;
 ALTER TABLE raw.proposals ADD COLUMN IF NOT EXISTS decided_at_ms BIGINT;
 ALTER TABLE raw.proposals ADD COLUMN IF NOT EXISTS repriced_at_ms BIGINT;
 ALTER TABLE raw.proposals ADD COLUMN IF NOT EXISTS external_id VARCHAR;
+-- auto_ai #186/#187: whose row it is. 'murmel' for every row from before there were other beings.
+ALTER TABLE raw.ledger ADD COLUMN IF NOT EXISTS being VARCHAR;
+ALTER TABLE raw.events ADD COLUMN IF NOT EXISTS being VARCHAR;
+ALTER TABLE raw.artifacts ADD COLUMN IF NOT EXISTS being VARCHAR;
+ALTER TABLE raw.memory_snapshots ADD COLUMN IF NOT EXISTS being VARCHAR;
 -- History: the mutable tables above keep only the newest state, so each snapshot's state is also kept here.
 CREATE TABLE IF NOT EXISTS raw.proposal_versions (snapshot_at TIMESTAMP, id BIGINT, status VARCHAR, price_usd DOUBLE, pwyw BOOLEAN,
   decided_at_ms BIGINT, repriced_at_ms BIGINT);
@@ -204,13 +209,28 @@ def _cols(src: sqlite3.Connection, table: str) -> set[str]:
     return {r[1] for r in src.execute(f"PRAGMA table_info({table})")}
 
 
+MURMEL = "murmel"
+BEING_RE = re.compile(r"^[a-z][a-z0-9-]{0,31}$")  # auto_ai shared/beings.ts isBeingId
+
+
+def _being_col(src: sqlite3.Connection, table: str) -> str:
+    """The `being` column, or Murmel's id for a snapshot from before beings had ids (auto_ai #186)."""
+    return "being" if "being" in _cols(src, table) else f"'{MURMEL}'"
+
+
+def being_label(value: object) -> str:
+    """A being id as auto_ai checks it; anything else is kept out of the warehouse as 'other'."""
+    return value if isinstance(value, str) and BEING_RE.match(value) else "other"
+
+
 def _max_id(wh: duckdb.DuckDBPyConnection, table: str) -> int:
     return one(wh, f"SELECT COALESCE(MAX(id), 0) FROM raw.{table}")[0]
 
 
 def _ledger_rows(src: sqlite3.Connection, after: int) -> list[tuple]:
     out = []
-    for r in src.execute("SELECT id, at, kind, amount, detail FROM ledger WHERE id > ? ORDER BY id", (after,)):
+    being = _being_col(src, "ledger")
+    for r in src.execute(f"SELECT id, at, kind, amount, detail, {being} AS being FROM ledger WHERE id > ? ORDER BY id", (after,)):
         d: dict = {}
         if r["kind"] == "compute":  # compute details are JSON token counts; other kinds' details are free text
             try:
@@ -218,14 +238,27 @@ def _ledger_rows(src: sqlite3.Connection, after: int) -> list[tuple]:
             except (TypeError, ValueError):
                 d = {}
         out.append(
-            (r["id"], r["at"], r["kind"], r["amount"], d.get("model"), d.get("mode"), d.get("in"), d.get("out"), d.get("cr"), d.get("cw"))
+            (
+                r["id"],
+                r["at"],
+                r["kind"],
+                r["amount"],
+                d.get("model"),
+                d.get("mode"),
+                d.get("in"),
+                d.get("out"),
+                d.get("cr"),
+                d.get("cw"),
+                being_label(r["being"]),
+            )
         )
     return out
 
 
 def _event_rows(src: sqlite3.Connection, after: int) -> list[tuple]:
     out = []
-    for r in src.execute("SELECT id, at, type, actor, text, data FROM events WHERE id > ? ORDER BY id", (after,)):
+    being = _being_col(src, "events")
+    for r in src.execute(f"SELECT id, at, type, actor, text, data, {being} AS being FROM events WHERE id > ? ORDER BY id", (after,)):
         try:
             raw = json.loads(r["data"]) if r["data"] else {}
         except ValueError:
@@ -255,6 +288,7 @@ def _event_rows(src: sqlite3.Connection, after: int) -> list[tuple]:
                 tool,
                 *(parse_reflection_why(d.get("why")) if d.get("reflection") else (None,) * 7),
                 *(parse_reflection_trigger(d.get("trigger"), d.get("done")) if d.get("reflection") else (None, None)),
+                being_label(r["being"]),
             )
         )
     return out
@@ -285,7 +319,9 @@ def load_snapshot(wh: duckdb.DuckDBPyConnection, path: Path, taken: datetime) ->
 
         if _has_table(src, "artifacts"):
             slot = "exhibit_slot" if "exhibit_slot" in _cols(src, "artifacts") else "NULL"
-            arts = [tuple(r) for r in src.execute(f"SELECT id, at, kind, status, {slot} FROM artifacts")]
+            being = _being_col(src, "artifacts")
+            arts = [tuple(r) for r in src.execute(f"SELECT id, at, kind, status, {slot}, {being} FROM artifacts")]
+            arts = [(*a[:5], being_label(a[5])) for a in arts]
             rows["artifacts"] = _replace(wh, "artifacts", arts)
             rows["artifact_versions"] = _append(wh, "artifact_versions", [(taken, a[0], a[3], a[4]) for a in arts])
         if _has_table(src, "metrics"):
@@ -334,7 +370,10 @@ def load_snapshot(wh: duckdb.DuckDBPyConnection, path: Path, taken: datetime) ->
         rows["memory_snapshots"] = _append(
             wh,
             "memory_snapshots",
-            [(taken, *tuple(r)) for r in src.execute("SELECT id, at, kind, importance, last_accessed FROM memories")],
+            [
+                (taken, *tuple(r)[:5], being_label(r[5]))
+                for r in src.execute(f"SELECT id, at, kind, importance, last_accessed, {_being_col(src, 'memories')} FROM memories")
+            ],
         )
         followers = []
         for r in src.execute("SELECT key, value FROM kv WHERE key LIKE 'social_followers_%'"):

@@ -22,5 +22,8 @@ select
     reflect_making,
     reflect_people,
     reflect_trigger,
-    reflect_done
+    reflect_done,
+    coalesce(being, 'murmel') as being
 from {{ source('raw', 'events') }}
+-- One being's rows (auto_ai #186/#187): Murmel's unless `--vars '{being: neighbour}'` asks for another.
+where coalesce(being, 'murmel') = '{{ var("being") }}'

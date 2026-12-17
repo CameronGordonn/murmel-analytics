@@ -41,7 +41,11 @@ counters as (
         cast(sum(n) filter (where metric = 'work_open') as bigint) as work_opens,
         cast(sum(n) filter (where metric = 'buy') as bigint) as buy_clicks,
         cast(sum(n) filter (where metric = 'donate') as bigint) as donate_clicks,
-        cast(sum(n) filter (where metric = 'chat') as bigint) as chats
+        cast(sum(n) filter (where metric = 'chat') as bigint) as chats,
+        -- auto_ai #243 (deployed 2026-12-11): a browser that couldn't show the 3D island got the plain page.
+        cast(sum(n) filter (where metric = 'no_3d') as bigint) as no_3d,
+        -- auto_ai #244: a person followed a shop or tip-jar link in one of its posts (the island's /go/ redirect).
+        cast(sum(n) filter (where metric = 'shop_via') as bigint) as shop_clicks_from_posts
     from {{ ref('stg_metrics') }}
     group by 1
 ),
@@ -83,6 +87,8 @@ select
     coalesce(counters.buy_clicks, 0) as buy_clicks,
     coalesce(counters.donate_clicks, 0) as donate_clicks,
     coalesce(counters.chats, 0) as chats,
+    coalesce(counters.no_3d, 0) as no_3d,
+    coalesce(counters.shop_clicks_from_posts, 0) as shop_clicks_from_posts,
     coalesce(sales.sales, 0) as sales,
     coalesce(sales.sales_net_usd, 0) as sales_net_usd,
     followers.followers
