@@ -173,5 +173,7 @@ today day. The randomiser chose that; it is not adjusted.
 
 ## Sign-off
 
-- [ ] The keeper agrees the bars: P1 a drop of at least 0.10 with p ≤ 0.10; P2 higher with p ≤ 0.10; the guardrails;
+- [x] The keeper agrees the bars: P1 a drop of at least 0.10 with p ≤ 0.10; P2 higher with p ≤ 0.10; the guardrails;
   the exclusions.
+
+Signed off 2026-12-16: the keeper asked for this plan to be merged, which is their agreement to the bars above. That was before any trial data existed; the run-in starts 17 Dec.
