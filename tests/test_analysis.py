@@ -11,6 +11,7 @@ from murmel_analytics.analysis import (
     RunwaySim,
     alternation_runs,
     backtest_forecast,
+    bootstrap_mean_diff,
     by_hour_of_day,
     cache_prefix_cost,
     coverage_range,
@@ -188,3 +189,17 @@ def test_wallet_as_of_a_past_time():
     assert load_wallet(con) == pytest.approx(6.0)
     assert load_wallet(con, until=datetime(2026, 1, 1, 1, 30)) == pytest.approx(8.0)
     assert load_wallet(con, until=datetime(2025, 12, 31, 0, 0)) == 0.0
+
+
+def test_bootstrap_mean_diff_range_widens_with_a_small_group():
+    rng = np.random.default_rng(3)
+    before = rng.normal(10, 2, 200)
+    big = rng.normal(11, 2, 200)
+    diff, lo, hi = bootstrap_mean_diff(before, big)
+    assert diff == pytest.approx(big.mean() - before.mean())
+    assert 0 < lo < diff < hi  # a clear rise at this size
+    _, lo8, hi8 = bootstrap_mean_diff(before, big[:8])
+    assert hi8 - lo8 > hi - lo
+    assert bootstrap_mean_diff([1.0, 1.0], [1.0, 1.0]) == (0.0, 0.0, 0.0)
+    with pytest.raises(ValueError):
+        bootstrap_mean_diff([], [1.0])

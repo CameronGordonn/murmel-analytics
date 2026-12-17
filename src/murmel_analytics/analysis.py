@@ -184,6 +184,21 @@ def backtest_forecast(sim: RunwaySim, start_balance: float, actual_spend: np.nda
     )
 
 
+def bootstrap_mean_diff(
+    before: np.ndarray, after: np.ndarray, level: float = 0.90, n: int = 10_000, seed: int = 0
+) -> tuple[float, float, float]:
+    """Mean(after) - mean(before), with a `level` percentile-bootstrap range: (difference, low, high).
+    Each group is resampled on its own, so a small group widens the range."""
+    before, after = np.asarray(before, dtype=float), np.asarray(after, dtype=float)
+    if before.size == 0 or after.size == 0:
+        raise ValueError("both groups need at least one value")
+    rng = np.random.default_rng(seed)
+    b = rng.choice(before, size=(n, before.size)).mean(axis=1)
+    a = rng.choice(after, size=(n, after.size)).mean(axis=1)
+    lo, hi = np.quantile(a - b, [(1 - level) / 2, 1 - (1 - level) / 2])
+    return float(after.mean() - before.mean()), float(lo), float(hi)
+
+
 def coverage_range(inside: int, n: int, level: float = 0.90) -> tuple[float, float]:
     """A `level` range for the share of days that fall inside a band, from `inside` of `n` (Jeffreys interval)."""
     from scipy.stats import beta
