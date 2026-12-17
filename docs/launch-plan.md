@@ -125,6 +125,28 @@ Written before any launch post, so it is part of the plan, not a post hoc readin
 - **Two beings.** Since auto_ai #187 (Dec 4) a second being, Ilo, lives on the island with its own wallet. Visits
   are the island's, as before. The spend guardrail reads Murmel's ledger only (the staging models' `being` var).
 
+## Pre-launch note, 2026-12-17 (before day 0)
+
+Written the day before the launch. The bars don't change.
+
+- **Planned day 0: Friday 2026-12-18** (the keeper decided on 17 Dec). Hacker News first, then Bluesky and Mastodon,
+  then Reddit. Every link carries `?via=`. If the first post slips to a later day, day 0 is that day: it is recorded
+  in the sign-off below from when the post went up, not from this plan.
+- **Baseline update.** 1 Dec – 16 Dec: 3 visits on 2 days (Dec 15 and 16), so it is still close to zero.
+- **What changed on the site since 11 Dec** (auto_ai, all deployed by 2026-12-17 08:00 UTC):
+  - honest copy (#372): it *tries to* pay for its thinking, and the wallet says nothing has sold;
+  - link previews of whole artworks (#373), which can raise click-through from shared work pages;
+  - the phone welcome card no longer hides the panel (#376).
+
+  None of them changes how visits or shop clicks are counted. Visits are counted on the live connection; #373's
+  HEAD requests don't open one.
+- **The daily cap stays at $1**, shared by both beings. A chat surge can put both to sleep until after midnight
+  Pacific. Visits still count while they sleep, but a sleeping island may keep fewer people. This is a known threat to
+  the *lasting* bar, not to reach.
+- **Overlap with the recall trial.** Day 0 falls on day 2 of that trial's run-in (17–23 Dec, `docs/recall-trial-plan.md`).
+  The run-in only sets the trial's noise level, so a launch spike makes the trial's power note more cautious, not
+  wrong. The trial itself starts 24 Dec, after the launch week's first days.
+
 ## Sign-off
 
 - [x] Keeper agrees the bars (100 extra visits in week 1; a lasting rate of 2× baseline; certainty 0.9). Agreed 2026-11-29.
