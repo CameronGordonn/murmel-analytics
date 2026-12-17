@@ -1,6 +1,6 @@
 # murmel-analytics
 
-A local data warehouse and analysis of [Murmel](https://murmel.vps.webdock.cloud), an autonomous AI being that lives on a small island, makes art, and pays for its own thinking.
+A local data warehouse and analysis of [Murmel](https://murmel.vps.webdock.cloud), an autonomous AI being that lives on a small island, makes art, and tries to pay for its own thinking by selling it (so far it has not: the numbers below say how far off it is).
 
 The live system ([auto_ai](https://github.com/CameronGordonn/auto_ai)) writes everything it does to SQLite. Daily backups of that database are copied to a laptop. This repo turns those snapshots into a DuckDB warehouse with tested dbt models, for questions about cost, behaviour and audience.
 
