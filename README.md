@@ -60,6 +60,18 @@ Consecutive Jaccard is the overlap between one recall and the next (1 = the same
 - **Range.** This is a deterministic replay on one database and one being, so there is no sampling range to give; the two identical runs show it is repeatable, not that it generalises.
 - **Production baseline.** From Dec 17 the live system counts each recall's overlap with the previous one, per being and day. `marts.fct_recall_overlap_daily` holds the daily mean (0 = all different, 1 = the same again) and the number of recalls compared. It is empty until the first counters arrive, and it is the real-world number to set against 0.7 here.
 
+**Closed loop on the real model** (auto_ai #366, 16 Dec 2026). The replay above can't see the behavioural loop, so the same three settings also ran live. That was 5 runs each, 17 moments per run, on Haiku in auto_ai's sandboxed eval island, for $0.20 in total:
+
+| variant | recall overlap | distinct memories | goal changes | distinct places | journal novelty |
+|---|---|---|---|---|---|
+| today | 0.52 ± 0.07 | 24 ± 5 | 0.6 | 2.0 | 0.79 |
+| never stamp | 0.43 ± 0.13 | 35 ± 4 | 1.0 | 2.8 | 0.87 |
+| penalty 0.25 | 0.32 ± 0.02 | 36 ± 5 | 0.6 | 2.6 | 0.81 |
+
+(Means ± the standard deviation across runs; no significance test is claimed at n = 5.)
+
+Live, stamping memories as used matters more than in the replay (0.52 against 0.43), and both fixes recall about half again as many distinct memories. But over 17 moments neither changed goal changes, tool mix or novelty beyond run-to-run noise. More varied memories did not become more varied behaviour in the short run, which fits the loop living in the goal and the query. The Dec 14 to 16 loop lasted days, so whether a fix helps over days is still open. The daily recall-overlap mart is where that will show.
+
 ## How it's built
 
 ```mermaid
