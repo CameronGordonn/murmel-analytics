@@ -63,3 +63,8 @@ models:
           - accepted_values:
               arguments:
                 values: [importance, nap, night]
+  - name: fct_recall_overlap_daily
+    description: >
+      One row per day and being: the mean overlap of each memory recall with the one before it (auto_ai #353),
+      from the counters `recall_overlap_milli:<being>` and `recall_overlap_n:<being>`. Empty until those counters
+      exist in a snapshot (they start on 16-17 Dec 2026).

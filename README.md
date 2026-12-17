@@ -36,7 +36,7 @@ flowchart LR
   SNAP[("backup snapshots<br/>SQLite, ~/hamlet-backups/world-*.db")] -- "extract.py<br/>allowlisted columns only<br/>incremental, read-only" --> RAW["raw.*<br/>DuckDB, git-ignored"]
   RAW -- dbt --> STG["staging.*<br/>typed, Pacific time, renamed"]
   STG --> HIST["history.*<br/>scd_proposals · scd_artifacts"]
-  STG --> MARTS["marts.*<br/>fct_daily · fct_model_calls · fct_moments<br/>fct_action_transitions · fct_reflection_stretches<br/>fct_funnel_daily · fct_listings"]
+  STG --> MARTS["marts.*<br/>fct_daily · fct_model_calls · fct_moments<br/>fct_action_transitions · fct_reflection_stretches<br/>fct_funnel_daily · fct_listings<br/>fct_recall_overlap_daily"]
   HIST --> MARTS
   RAW --> MON["monitoring.schema_drift"]
   MARTS --> PY["analysis · rates · launch · survival · health<br/>(tested) + notebooks"]
