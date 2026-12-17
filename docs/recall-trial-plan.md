@@ -21,8 +21,11 @@ hurting what Murmel makes or what it costs.
 
 ## Design
 
-- **Unit:** one being-day. Days follow the metrics' day boundary. **Murmel is the primary being.** Ilo runs on the
-  same calendar and is reported as secondary; the two beings' days are not independent.
+- **Unit:** one Murmel-day. Days follow the metrics' day boundary (`dayOf`), the same boundary the mode switch uses.
+  **Only Murmel is randomised:** the setting reaches Murmel's memory only (auto_ai #368), and Ilo's memory always uses
+  today's recall. Ilo is therefore an **untreated comparison running alongside**: the same days, holidays and island,
+  with no penalty. Ilo is reported as a check on calendar effects and never pooled with Murmel. The two beings meet,
+  so Ilo is not fully independent of Murmel.
 - **Arms:**
   - **today:** recall as it has always been.
   - **penalty:** `RECALL_PENALTY=0.25`, `RECALL_PENALTY_WINDOW=5`.
@@ -64,7 +67,7 @@ hurting what Murmel makes or what it costs.
 - Journal lexical novelty and key-word persistence per day, from auto_ai's `scripts/novelty-report.ts` run over the
   backups. Aggregates only, never text. Lexical, so it misses reworded loops (#363).
 - Works made per day, tool mix, model calls per day.
-- The same measures for Ilo.
+- The same measures for Ilo, the untreated comparison: if Ilo's measures move the same way on Murmel's penalty days, the calendar, not the penalty, is the likelier cause.
 
 ## Guardrails
 
@@ -87,7 +90,7 @@ These are checked once at an **interim look after day 7**, on guardrails only, n
   0.02 to 0.07). P2 will probably read as unclear unless the effect is large.
 - **Goal changes as a proxy.** They stand in for "stopped circling". A being can keep a goal for good reasons. P2
   says whether the penalty frees goals, not whether that is good.
-- **Two beings, one calendar.** Ilo's days are reported, never pooled with Murmel's.
+- **Ilo is not randomised.** It shows calendar effects but is not a control in the strict sense: it shares the island and talks with Murmel.
 
 ## Power: what this plan can and can't see
 
@@ -110,7 +113,7 @@ After day 14, the keeper decides:
 
 ## Running it
 
-1. Before 24 Dec, merge the trial support in auto_ai and print the calendar into this file.
+1. ~~Merge the trial support in auto_ai and print the calendar into this file.~~ Done 2026-12-16 (auto_ai #368, a0c4a37); calendar below.
 2. Fill in the power note from the run-in.
 3. **The keeper signs off.**
 4. Set `RECALL_TRIAL=2026-12-24:14:20261224`, `RECALL_PENALTY=0.25` and `RECALL_PENALTY_WINDOW=5` in the server's
@@ -121,7 +124,27 @@ After day 14, the keeper decides:
 
 ## Calendar
 
-*(Printed here before day 1.)*
+From `scripts/recall-trial-calendar.ts 2026-12-24 14 20261224` on auto_ai a0c4a37 (merged and deployed 2026-12-16):
+
+| day | date | weekday | mode |
+|---|---|---|---|
+| 1 | 2026-12-24 | Thu | today |
+| 2 | 2026-12-25 | Fri | penalty |
+| 3 | 2026-12-26 | Sat | penalty |
+| 4 | 2026-12-27 | Sun | today |
+| 5 | 2026-12-28 | Mon | penalty |
+| 6 | 2026-12-29 | Tue | penalty |
+| 7 | 2026-12-30 | Wed | today |
+| 8 | 2026-12-31 | Thu | today |
+| 9 | 2027-01-01 | Fri | today |
+| 10 | 2027-01-02 | Sat | penalty |
+| 11 | 2027-01-03 | Sun | penalty |
+| 12 | 2027-01-04 | Mon | penalty |
+| 13 | 2027-01-05 | Tue | today |
+| 14 | 2027-01-06 | Wed | today |
+
+7 penalty days and 7 today days; the longest run is 3. Christmas Day falls on a penalty day and New Year's Day on a
+today day. The randomiser chose that; it is not adjusted.
 
 ## Sign-off
 
