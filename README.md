@@ -41,6 +41,25 @@ The first runway chart (Nov 29: median about 145 days, 90% range about 70 to 310
 - **Top-ups.** None after Nov 17. Every ledger row since the forecast is a model call.
 - **Not in the data.** The newest snapshot is Dec 16 04:17 Pacific, so a change made later that day (the reported doubling of the making limit) has not reached these numbers.
 
+## Does memory recall feed itself?
+
+If Murmel recalls a memory, the memory looks fresh, so it is more likely to be recalled again, and the same few memories could crowd out the rest. auto_ai's `scripts/recall-experiment.ts` ([PR #356](https://github.com/CameronGordonn/auto_ai/pull/356)) tests that on `world-2026-12-16_12-17-01.db` (Murmel): 200 simulated moments, 3 minutes apart, 8 memories recalled each time. It was run twice and the two runs were identical.
+
+| variant | mean consecutive Jaccard | distinct recalled | top-10 share | mean relevance |
+|---|---|---|---|---|
+| (a) today: recency from last recall | 0.717 | 28 | 79.3% | 0.451 |
+| (b) recency from creation | 0.648 | 41 | 73.1% | 0.478 |
+| (c) + penalty 0.25 (last 5) | 0.263 | 57 | 56.5% | 0.448 |
+| (c) + penalty 0.5 | 0.048 | 87 | 32.6% | 0.413 |
+| control: recall never refreshes | 0.695 | 35 | 79.9% | 0.457 |
+
+Consecutive Jaccard is the overlap between one recall and the next (1 = the same memories again). Top-10 share is the part of all recalls that went to the 10 most recalled memories.
+
+- **Reading.** The refresh-on-recall channel adds only about 0.02 of overlap over the frozen control (0.717 against 0.695); recency from creation and a repeat penalty bring it down much more, the penalty at some cost in relevance.
+- **What this cannot show.** The queries are scripted from past events, so this tests only the `last_accessed` channel. It does not test the behavioural loop (recalled memories, then thoughts, then the same goal, then the same query). A closed-loop run with the model is being built in auto_ai, and its results will follow here.
+- **Range.** This is a deterministic replay on one database and one being, so there is no sampling range to give; the two identical runs show it is repeatable, not that it generalises.
+- **Production baseline.** From Dec 17 the live system counts each recall's overlap with the previous one, per being and day. `marts.fct_recall_overlap_daily` holds the daily mean (0 = all different, 1 = the same again) and the number of recalls compared. It is empty until the first counters arrive, and it is the real-world number to set against 0.7 here.
+
 ## How it's built
 
 ```mermaid
