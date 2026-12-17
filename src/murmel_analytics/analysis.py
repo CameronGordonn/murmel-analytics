@@ -27,15 +27,17 @@ def connect(warehouse: Path) -> duckdb.DuckDBPyConnection:
     return duckdb.connect(str(warehouse), read_only=True)
 
 
-def load_hourly_spend(con: duckdb.DuckDBPyConnection, since: datetime | None = None) -> tuple[np.ndarray, np.ndarray]:
+def load_hourly_spend(
+    con: duckdb.DuckDBPyConnection, since: datetime | None = None, until: datetime | None = None
+) -> tuple[np.ndarray, np.ndarray]:
     """Model spend per whole Pacific hour, zero-filled, from the first call (or `since`) up to the
-    newest snapshot. Returns (hour_of_day[int], spend_usd[float]), one entry per observed hour.
+    newest snapshot (or `until`, to see the data as it was then: the whole hours before it). Returns (hour_of_day[int], spend_usd[float]), one entry per observed hour.
     The birth call (a one-off, within a minute of the `born` event) is left out: it won't recur."""
     rows = con.execute(
         """
         with bounds as (
-            select greatest(date_trunc('hour', min(c.at_local)), coalesce(?::timestamp, '1970-01-01')) as h0,
-                   date_trunc('hour', (select max(snapshot_at) from raw._loads)) as h1
+            select date_trunc('hour', greatest(min(c.at_local), coalesce(?::timestamp, '1970-01-01'))) as h0,
+                   date_trunc('hour', coalesce(?::timestamp, (select max(snapshot_at) from raw._loads))) as h1
             from marts.fct_model_calls as c
         ),
         hours as (select unnest(generate_series(h0, h1 - interval 1 hour, interval 1 hour)) as h from bounds),
@@ -48,7 +50,7 @@ def load_hourly_spend(con: duckdb.DuckDBPyConnection, since: datetime | None = N
         )
         select hour(hours.h), coalesce(spend.usd, 0) from hours left join spend using (h) order by hours.h
         """,
-        [since],
+        [since, until],
     ).fetchall()
     if not rows:
         return np.array([], dtype=int), np.array([], dtype=float)
@@ -56,9 +58,15 @@ def load_hourly_spend(con: duckdb.DuckDBPyConnection, since: datetime | None = N
     return np.array(hod, dtype=int), np.array(usd, dtype=float)
 
 
-def load_wallet(con: duckdb.DuckDBPyConnection) -> float:
-    """The wallet balance in the newest snapshot."""
-    return float(one(con, "select coalesce(sum(amount_usd), 0) from staging.stg_ledger")[0])
+def load_wallet(con: duckdb.DuckDBPyConnection, until: datetime | None = None) -> float:
+    """The wallet balance in the newest snapshot, or (with `until`) as it stood at that Pacific time."""
+    return float(
+        one(
+            con,
+            "select coalesce(sum(amount_usd), 0) from staging.stg_ledger where ?::timestamp is null or at_local <= ?::timestamp",
+            [until, until],
+        )[0]
+    )
 
 
 # ---------- runway ----------
@@ -128,6 +136,75 @@ def log_pace_sd(daily_totals: np.ndarray) -> float:
     d = np.asarray(daily_totals, dtype=float)
     d = d[d > 0]
     return float(np.std(np.log(d), ddof=1)) if d.size >= 2 else 0.0
+
+
+@dataclass
+class Backtest:
+    """A past forecast against what happened. Days count from the forecast (day 1 = the first 24 hours after it)."""
+
+    days: np.ndarray
+    actual_spend: np.ndarray  # per day
+    spend_lo: np.ndarray  # the forecast's central band for each day's spend
+    spend_median: np.ndarray
+    spend_hi: np.ndarray
+    actual_balance: np.ndarray  # at each day's end
+    balance_lo: np.ndarray
+    balance_median: np.ndarray
+    balance_hi: np.ndarray
+
+    @property
+    def spend_inside(self) -> np.ndarray:
+        return (self.actual_spend >= self.spend_lo) & (self.actual_spend <= self.spend_hi)
+
+    @property
+    def balance_inside(self) -> np.ndarray:
+        return (self.actual_balance >= self.balance_lo) & (self.actual_balance <= self.balance_hi)
+
+
+def backtest_forecast(sim: RunwaySim, start_balance: float, actual_spend: np.ndarray, level: float = 0.90) -> Backtest:
+    """Compare a simulated forecast with the spending that followed it. `actual_spend` is the money spent in each
+    successive 24 hours after the forecast; the band is the middle `level` of the simulated futures, per day."""
+    n = len(actual_spend)
+    if n > sim.daily_spend.shape[1]:
+        raise ValueError("more days to compare than the forecast covers")
+    lo, hi = (1 - level) / 2, 1 - (1 - level) / 2
+    spend = sim.daily_spend[:, :n]
+    paths = sim.balance_paths[:, :n]
+    actual = np.asarray(actual_spend, dtype=float)
+    return Backtest(
+        days=np.arange(1, n + 1),
+        actual_spend=actual,
+        spend_lo=np.quantile(spend, lo, axis=0),
+        spend_median=np.quantile(spend, 0.5, axis=0),
+        spend_hi=np.quantile(spend, hi, axis=0),
+        actual_balance=start_balance - np.cumsum(actual),
+        balance_lo=np.quantile(paths, lo, axis=0),
+        balance_median=np.quantile(paths, 0.5, axis=0),
+        balance_hi=np.quantile(paths, hi, axis=0),
+    )
+
+
+def bootstrap_mean_diff(
+    before: np.ndarray, after: np.ndarray, level: float = 0.90, n: int = 10_000, seed: int = 0
+) -> tuple[float, float, float]:
+    """Mean(after) - mean(before), with a `level` percentile-bootstrap range: (difference, low, high).
+    Each group is resampled on its own, so a small group widens the range."""
+    before, after = np.asarray(before, dtype=float), np.asarray(after, dtype=float)
+    if before.size == 0 or after.size == 0:
+        raise ValueError("both groups need at least one value")
+    rng = np.random.default_rng(seed)
+    b = rng.choice(before, size=(n, before.size)).mean(axis=1)
+    a = rng.choice(after, size=(n, after.size)).mean(axis=1)
+    lo, hi = np.quantile(a - b, [(1 - level) / 2, 1 - (1 - level) / 2])
+    return float(after.mean() - before.mean()), float(lo), float(hi)
+
+
+def coverage_range(inside: int, n: int, level: float = 0.90) -> tuple[float, float]:
+    """A `level` range for the share of days that fall inside a band, from `inside` of `n` (Jeffreys interval)."""
+    from scipy.stats import beta
+
+    a, b = inside + 0.5, n - inside + 0.5
+    return float(beta.ppf((1 - level) / 2, a, b)), float(beta.ppf(1 - (1 - level) / 2, a, b))
 
 
 def sales_to_break_even(net_burn_per_day: float, net_per_sale: float, hosting_per_month: float = 0.0) -> float:

@@ -1,15 +1,22 @@
 import math
 import warnings
 from collections import Counter
+from datetime import datetime
 
+import duckdb
 import numpy as np
 import pytest
 
 from murmel_analytics.analysis import (
     RunwaySim,
     alternation_runs,
+    backtest_forecast,
+    bootstrap_mean_diff,
     by_hour_of_day,
     cache_prefix_cost,
+    coverage_range,
+    load_hourly_spend,
+    load_wallet,
     log_pace_sd,
     net_of_fees,
     reflections_with_floor,
@@ -111,3 +118,88 @@ def test_reflection_floor_rolls_small_stretches_forward():
     assert reflections_with_floor([10, 7, 13, 8], 0) == 4
     assert reflections_with_floor([10, 7, 13, 8], 12) == 2  # 10+7, 13; the last 8 is still waiting
     assert reflections_with_floor([], 5) == 0
+
+
+def test_backtest_compares_the_forecast_with_what_followed():
+    groups = [np.array([0.0625])] * 24  # exactly $1.50 a day: the forecast has no spread at all
+    sim = simulate_runway(groups, balance=10, n_sims=20, horizon_days=30)
+    bt = backtest_forecast(sim, 10, np.array([1.5, 2.0, 1.0]))
+    assert list(bt.days) == [1, 2, 3]
+    assert bt.spend_median == pytest.approx([1.5] * 3)
+    assert list(bt.spend_inside) == [True, False, False]  # over, then under, the single value the forecast allows
+    assert bt.actual_balance == pytest.approx([8.5, 6.5, 5.5])
+    assert bt.balance_median == pytest.approx([8.5, 7.0, 5.5])
+    assert list(bt.balance_inside) == [True, False, True]  # the balance came back to the forecast by day 3
+
+
+def test_backtest_band_is_the_middle_of_the_simulated_futures():
+    groups = [np.array([0.0, 0.02])] * 24  # each hour is a coin toss: days spread around $0.24
+    sim = simulate_runway(groups, balance=10, n_sims=2000, horizon_days=5, seed=1)
+    bt = backtest_forecast(sim, 10, np.array([0.24] * 5), level=0.9)
+    assert (bt.spend_lo < bt.spend_median).all() and (bt.spend_median < bt.spend_hi).all()
+    assert bt.spend_inside.all() and bt.balance_inside.all()
+    narrow = backtest_forecast(sim, 10, np.array([0.24] * 5), level=0.5)
+    assert (narrow.spend_hi - narrow.spend_lo < bt.spend_hi - bt.spend_lo).all()
+
+
+def test_backtest_refuses_more_days_than_the_forecast_covers():
+    sim = simulate_runway([np.array([0.01])] * 24, balance=10, n_sims=5, horizon_days=3)
+    with pytest.raises(ValueError):
+        backtest_forecast(sim, 10, np.zeros(4))
+
+
+def test_coverage_range_brackets_the_observed_share_and_narrows_with_more_days():
+    lo, hi = coverage_range(15, 17)
+    assert lo < 15 / 17 < hi <= 1
+    lo2, hi2 = coverage_range(150, 170)
+    assert hi2 - lo2 < hi - lo
+    lo0, hi0 = coverage_range(17, 17)  # all inside is still not certainty
+    assert hi0 <= 1 and lo0 < 1
+
+
+def _spend_db() -> duckdb.DuckDBPyConnection:
+    con = duckdb.connect()
+    for schema in ("raw", "marts", "staging"):
+        con.execute(f"create schema {schema}")
+    con.execute("create table raw._loads (snapshot_at timestamp)")
+    con.execute("insert into raw._loads values ('2026-01-01 05:30')")
+    con.execute("create table staging.stg_events (at_local timestamp, event_type varchar)")
+    con.execute("create table staging.stg_ledger (at_local timestamp, amount_usd double)")
+    con.execute("create table marts.fct_model_calls (at_local timestamp, cost_usd double)")
+    # $1 in each of hours 0, 1, 2 and 4 of the day, nothing in hour 3
+    for hour in (0, 1, 2, 4):
+        con.execute(f"insert into marts.fct_model_calls values ('2026-01-01 0{hour}:10', 1)")
+        con.execute(f"insert into staging.stg_ledger values ('2026-01-01 0{hour}:10', -1)")
+    con.execute("insert into staging.stg_ledger values ('2025-12-31 12:00', 10)")
+    return con
+
+
+def test_hourly_spend_as_of_a_past_time_sees_only_the_whole_hours_before_it():
+    con = _spend_db()
+    hod, usd = load_hourly_spend(con)  # to the newest snapshot, 05:30: hours 0 to 4
+    assert list(hod) == [0, 1, 2, 3, 4] and list(usd) == [1, 1, 1, 0, 1]
+    hod, usd = load_hourly_spend(con, until=datetime(2026, 1, 1, 3, 20))  # hours 0 to 2: the 03:00 hour is unfinished
+    assert list(hod) == [0, 1, 2] and list(usd) == [1, 1, 1]
+    hod, usd = load_hourly_spend(con, since=datetime(2026, 1, 1, 1, 0), until=datetime(2026, 1, 1, 4, 0))
+    assert list(hod) == [1, 2, 3] and list(usd) == [1, 1, 0]
+
+
+def test_wallet_as_of_a_past_time():
+    con = _spend_db()
+    assert load_wallet(con) == pytest.approx(6.0)
+    assert load_wallet(con, until=datetime(2026, 1, 1, 1, 30)) == pytest.approx(8.0)
+    assert load_wallet(con, until=datetime(2025, 12, 31, 0, 0)) == 0.0
+
+
+def test_bootstrap_mean_diff_range_widens_with_a_small_group():
+    rng = np.random.default_rng(3)
+    before = rng.normal(10, 2, 200)
+    big = rng.normal(11, 2, 200)
+    diff, lo, hi = bootstrap_mean_diff(before, big)
+    assert diff == pytest.approx(big.mean() - before.mean())
+    assert 0 < lo < diff < hi  # a clear rise at this size
+    _, lo8, hi8 = bootstrap_mean_diff(before, big[:8])
+    assert hi8 - lo8 > hi - lo
+    assert bootstrap_mean_diff([1.0, 1.0], [1.0, 1.0]) == (0.0, 0.0, 0.0)
+    with pytest.raises(ValueError):
+        bootstrap_mean_diff([], [1.0])

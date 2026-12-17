@@ -379,3 +379,31 @@ def test_rows_are_kept_per_being_and_the_marts_read_murmels(tmp_path: Path):
     db = duckdb.connect(str(wh), read_only=True)
     assert db.execute("SELECT round(sum(amount_usd), 2) FROM staging.stg_ledger").fetchone()[0] == 4.99
     db.close()
+
+
+def test_recall_overlap_counters_become_a_daily_mean_per_being(tmp_path: Path):
+    """auto_ai #353: `recall_overlap_milli:<being>` / `recall_overlap_n:<being>` -> mean overlap = milli / n / 1000."""
+    backups = tmp_path / "backups"
+    backups.mkdir()
+    path = make_snapshot(backups, "world-2026-12-17_04-17-00.db", extra=True)
+    con = sqlite3.connect(path)
+    con.executemany(
+        "INSERT INTO metrics VALUES (?, ?, ?)",
+        [
+            ("2026-12-16", "recall_overlap_milli:murmel", 7170),
+            ("2026-12-16", "recall_overlap_n:murmel", 10),
+            ("2026-12-16", "recall_overlap_milli:neighbour", 500),
+            ("2026-12-16", "recall_overlap_n:neighbour", 0),  # nothing compared: no mean, not a division by zero
+        ],
+    )
+    con.commit()
+    con.close()
+    wh = tmp_path / "wh.duckdb"
+    extract(backups, wh)
+    assert transform(wh)
+    db = duckdb.connect(str(wh), read_only=True)
+    rows = db.execute(
+        "SELECT day::varchar, being, overlap_milli, recalls_compared, mean_overlap FROM marts.fct_recall_overlap_daily"
+    ).fetchall()
+    assert rows == [("2026-12-16", "murmel", 7170, 10, pytest.approx(0.717)), ("2026-12-16", "neighbour", 500, 0, None)]
+    db.close()
