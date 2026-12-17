@@ -20,7 +20,7 @@ It never touches the live server and costs nothing to run.
 
 <table>
 <tr>
-<td width="50%"><img src="docs/img/runway-forecast.png" alt="Fan chart of the wallet balance from $7.56 on Dec 16: the median reaches the hibernation floor after about 117 days, and the 90% band spans about 45 to 300 days"><br><sub><b>Runway</b> (notebook 01, Dec 16): Monte Carlo with an hour-of-day bootstrap and a pace term per simulated future. Median 117 days, 90% range 45 to 303. See the backtest below.</sub></td>
+<td width="50%"><img src="docs/img/runway-forecast.png" alt="Fan chart of the wallet balance from $7.56 on Dec 16: the median reaches the hibernation floor after about 117 days, and the 90% band spans about 45 to 300 days"><br><sub><b>Runway</b> (notebook 01, Dec 16): Monte Carlo with an hour-of-day bootstrap and a pace term per simulated future. At the average pace since Nov 17: median 117 days, 90% range 45 to 303. **At the last 7 days' pace, which is faster, it is about 66 days (90% range 36 to 121), close to the 57 the live site shows from its recent spend.** The backtest below explains the gap.</sub></td>
 <td width="50%"><img src="docs/img/where-the-money-goes.png" alt="Bar chart of model spend by what each moment led to: reflection is 54% of spend from 118 moments"><br><sub><b>Where the money goes</b> (notebook 02): each paid call's cost, attributed to what Murmel did next.</sub></td>
 </tr>
 <tr>
